@@ -58,9 +58,13 @@ else:
 # automatically; being imported via its full package path, e.g.
 # `from collectors.news.gdelt.historical_collector import ...`, does not).
 _GDELT_DIR = os.path.dirname(os.path.abspath(__file__))
+_NEWS_DIR = os.path.dirname(_GDELT_DIR)
 if _GDELT_DIR not in sys.path:
     sys.path.insert(0, _GDELT_DIR)
+if _NEWS_DIR not in sys.path:
+    sys.path.insert(0, _NEWS_DIR)
 
+from date_guard import is_valid_news_date, normalize_publish_date
 from special_rules import RuleManager
 
 # Unified log prefix: all print calls automatically include thread name
@@ -388,16 +392,8 @@ def _build_article_base_data(row, company):
 
 
 def _normalize_publish_date(base_data, publish_date):
-    if not publish_date:
-        return
     try:
-        article_publish_date = publish_date.strftime("%Y%m%d%H%M%S")
-        if len(article_publish_date) == 14 and article_publish_date.isdigit():
-            time_part = article_publish_date[8:]
-            if time_part != "000000":
-                base_data["date"] = article_publish_date
-                base_data["timestamp"] = article_publish_date
-                base_data["publishedAt"] = publish_date.isoformat()
+        normalize_publish_date(base_data, publish_date)
     except Exception:
         pass
 
@@ -431,6 +427,8 @@ def _finalize_article_result(base_data, title_candidate, content, note=None):
     }
 
     if _is_junk_page(final_title, content):
+        return None
+    if not is_valid_news_date(base_data.get("date")):
         return None
 
     rule_manager = get_rule_manager()

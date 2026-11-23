@@ -34,6 +34,11 @@ from datetime import datetime, UTC
 from functools import lru_cache
 from pathlib import Path
 
+try:
+    from .date_guard import is_valid_news_date
+except ImportError:
+    from date_guard import is_valid_news_date
+
 RULES_DIR = Path(__file__).resolve().parent / "gdelt" / "company_rules"
 
 # Below this many characters a keyword matches too much to be evidence of anything —
@@ -141,15 +146,19 @@ def match_symbols(*texts: str | None, expansion_fallback: bool = True) -> list[t
 def canonical_date(published_at: str | None) -> str:
     """`publishedAt` (ISO 8601) rendered as the YYYYMMDDHHMMSS string GDELT writes.
 
-    Falls back to collection time when the feed gives no timestamp: an article with no
-    date at all is invisible to every date-filtered query downstream, and "now" is a
-    closer approximation for an intraday feed than nothing.
+    Falls back to collection time when the feed gives no timestamp or an
+    out-of-range timestamp: an article with an invalid/ancient/future date
+    corrupts date-filtered queries downstream, and "now" is a closer
+    approximation for an intraday feed than a corrupt/stale stamp.
     """
     if published_at:
         text = str(published_at).strip().replace("Z", "+00:00")
         for parse in (datetime.fromisoformat,):
             try:
-                return parse(text).astimezone(UTC).strftime("%Y%m%d%H%M%S")
+                dt = parse(text)
+                dt = dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+                if is_valid_news_date(dt):
+                    return dt.strftime("%Y%m%d%H%M%S")
             except (ValueError, TypeError):
                 pass
     return datetime.now(UTC).strftime("%Y%m%d%H%M%S")

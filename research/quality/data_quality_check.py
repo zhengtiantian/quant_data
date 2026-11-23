@@ -19,8 +19,14 @@ from __future__ import annotations
 import os
 import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from pymongo import MongoClient
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from collectors.news.date_guard import MIN_VALID_NEWS_DATE8, max_valid_news_date  # noqa: E402
 
 MONGO_URI = os.getenv("LOCAL_MONGO_URI", "mongodb://root:root@127.0.0.1:37018/")
 DB_NAME = "quant_data"
@@ -123,14 +129,55 @@ def check_news_volume(db):
     )
 
 
+def check_news_date_hygiene(db):
+    max_d8 = max_valid_news_date().strftime("%Y%m%d")
+    bad_date_filter = {
+        "$or": [
+            {"date": {"$lt": MIN_VALID_NEWS_DATE8}},
+            {"date": {"$gt": f"{max_d8}999999"}},
+            {"date": {"$not": {"$type": "string"}}},
+        ]
+    }
+    bad_v2 = db.news_articles_company_matched_v2.count_documents(bad_date_filter)
+    bad_raw = db.news_articles.count_documents({"date_out_of_range": {"$ne": True}, **bad_date_filter})
+    total_bad = bad_v2 + bad_raw
+    status = "ok" if total_bad == 0 else ("fail" if bad_v2 > 0 else "warn")
+    return _check(
+        "news_date_hygiene",
+        status,
+        total_bad,
+        f"matched_v2 out-of-range={bad_v2}, unquarantined raw={bad_raw} (allowed {MIN_VALID_NEWS_DATE8}..{max_d8})",
+    )
+
+
+def check_feature_date_hygiene(db):
+    max_iso = max_valid_news_date().isoformat()
+    bad_date = db.daily_symbol_features.count_documents(
+        {"$or": [{"date": {"$lt": "2015-01-01"}}, {"date": {"$gt": max_iso}}]}
+    )
+    null_td = db.daily_symbol_features.count_documents(
+        {"$or": [{"trade_date": None}, {"trade_date": {"$exists": False}}]}
+    )
+    total_bad = bad_date + null_td
+    status = "ok" if total_bad == 0 else "fail"
+    return _check(
+        "feature_date_hygiene",
+        status,
+        total_bad,
+        f"out-of-range feature date={bad_date}, null/missing trade_date={null_td}",
+    )
+
+
 def main():
     client = MongoClient(MONGO_URI)
     db = client[DB_NAME]
 
     checks = [
         check_news_volume(db),
+        check_news_date_hygiene(db),
         check_price_freshness(db),
         check_feature_freshness(db),
+        check_feature_date_hygiene(db),
         check_feature_coverage(db),
         check_feature_null_rate(db),
         check_signal_freshness(db),

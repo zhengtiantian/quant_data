@@ -62,6 +62,8 @@ FEATURE_LOOKBACK_DAYS = int(os.getenv("FEATURE_LOOKBACK_DAYS", "180"))
 FEATURE_START_DATE = os.getenv("FEATURE_START_DATE")
 FEATURE_END_DATE = os.getenv("FEATURE_END_DATE")
 MIN_VALID_NEWS_DATE = pd.Timestamp(os.getenv("FEATURE_MIN_VALID_DATE", "1990-01-01"))
+MIN_VALID_ARTICLE_DATE = pd.Timestamp(os.getenv("FEATURE_MIN_VALID_NEWS_DATE", "2015-01-01"))
+FEATURE_DROP_NULL_TRADE_DATE = os.getenv("FEATURE_DROP_NULL_TRADE_DATE", "true").lower() == "true"
 # The 490 universe companies' articles share news_articles / the matched collection since 2026-11-10
 # (origin=universe_backfill). Left out unless FEATURE_INCLUDE_UNIVERSE=1, so the daily features, signals
 # and models keep the stocks they were built on until the user brings the 490 in.
@@ -129,17 +131,28 @@ def _is_reasonable_feature_date(value: str | None) -> bool:
     return MIN_VALID_NEWS_DATE <= ts <= MAX_VALID_NEWS_DATE
 
 
+def _is_reasonable_news_date(value: str | None) -> bool:
+    if not value:
+        return False
+    try:
+        ts = pd.Timestamp(value)
+    except Exception:
+        return False
+    max_dt = pd.Timestamp(datetime.now(UTC).date()) + pd.Timedelta(days=1)
+    return MIN_VALID_ARTICLE_DATE <= ts <= max_dt
+
+
 def _extract_news_date(doc: dict) -> str | None:
     raw_date = doc.get("date")
     if raw_date:
         digits = "".join(ch for ch in str(raw_date) if ch.isdigit())
         if len(digits) >= 8:
             parsed = f"{digits[:4]}-{digits[4:6]}-{digits[6:8]}"
-            if _is_reasonable_feature_date(parsed):
+            if _is_reasonable_news_date(parsed):
                 return parsed
     for key in ("publishedAt", "timestamp", "collectedAt"):
         parsed = _parse_iso_date(doc.get(key))
-        if parsed and _is_reasonable_feature_date(parsed):
+        if parsed and _is_reasonable_news_date(parsed):
             return parsed
     return None
 
@@ -960,6 +973,14 @@ def save_features(feature_df: pd.DataFrame) -> int:
     if feature_df.empty:
         return 0
 
+    symbols_in_batch = feature_df["symbol"].unique().tolist()
+    if FEATURE_DROP_NULL_TRADE_DATE and "trade_date" in feature_df.columns:
+        null_mask = feature_df["trade_date"].isna()
+        dropped_null_td = int(null_mask.sum())
+        if dropped_null_td:
+            print(f"Skipping {dropped_null_td:,} feature rows with null trade_date (no matching price bar)")
+            feature_df = feature_df.loc[~null_mask].copy()
+
     client = create_client()
     col = client[DB_NAME][FEATURE_COLLECTION]
     col.create_index([("symbol", 1), ("date", 1)], unique=True)
@@ -967,10 +988,13 @@ def save_features(feature_df: pd.DataFrame) -> int:
     if base_start is not None:
         col.delete_many({
             "date": {"$gte": base_start.date().isoformat()},
-            "symbol": {"$in": feature_df["symbol"].unique().tolist()},
+            "symbol": {"$in": symbols_in_batch},
         })
     else:
         col.delete_many({})
+
+    if feature_df.empty:
+        return 0
 
     ops = []
     built_at = datetime.now(UTC).isoformat()

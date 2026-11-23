@@ -42,6 +42,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 load_dotenv(ROOT / ".env", override=False)
 
+from collectors.news.date_guard import is_valid_news_date
 from collectors.news.gdelt.special_rules.slm_filter import SLMFilter
 
 if str(CURRENT.parent) not in sys.path:
@@ -105,8 +106,10 @@ PREFILTER = os.getenv("V2_PREFILTER", "1") == "1"
 def prefilter_reject(doc: dict[str, Any], symbol: str, engine: str) -> dict[str, Any] | None:
     name, keywords = COMPANY_UNIVERSE.get(symbol, (symbol, []))
     names = [name, *(k for k in keywords if isinstance(k, str))]
+    raw_date = doc.get("date")
+    date_val = raw_date if isinstance(raw_date, str) else ("" if raw_date is None else str(raw_date))
     reason = prefilter.junk_reason(doc.get("title") or "", doc.get("url") or "", names, symbol,
-                                  doc.get("content") or "") if PREFILTER else None
+                                   doc.get("content") or "", date=date_val) if PREFILTER else None
     if reason is None:
         return None
     return {"_id": doc["_id"], "status": "reject", "symbol": symbol, "model": f"prefilter:{reason}", "engine": engine}
@@ -599,7 +602,9 @@ def save_batch(target_col, results: list[dict[str, Any]]) -> int:
         return target_col.bulk_write(ops, ordered=False).modified_count if ops else 0
     ops = [
         ReplaceOne({"_id": row["_id"]}, build_target_doc(row), upsert=True)
-        for row in results if row["status"] in ("match", "reassigned")
+        for row in results
+        if row["status"] in ("match", "reassigned")
+        and is_valid_news_date(row["doc"].get("date"))
     ]
     if not ops:
         return 0

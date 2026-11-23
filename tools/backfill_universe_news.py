@@ -74,9 +74,11 @@ WORK = Path(os.environ["BACKFILL_WORK_DIR"])
 NAMES = UNIVERSE_RULES / "names.json"
 WORKERS = int(os.getenv("LM_WORKERS", "8"))
 MAX_TRIES = 2
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "collectors" / "news" / "gdelt"))
 sys.path.insert(0, str(ROOT / "research" / "labeling"))
+from collectors.news.date_guard import is_valid_news_date  # noqa: E402
 
 import backfill_symbol_news as bf  # noqa: E402
 
@@ -451,7 +453,7 @@ def migrate(dry_run: bool = False) -> None:
     db = _db()
     old, raw, v2 = db[OLD_COLLECTION], db["news_articles"], db[MATCHED_COLLECTION]
     total = old.estimated_document_count()
-    stats = {"seen": 0, "raw_inserted": 0, "v2_inserted": 0, "already_moved": 0, "conflict": 0, "no_title": 0}
+    stats = {"seen": 0, "raw_inserted": 0, "v2_inserted": 0, "already_moved": 0, "conflict": 0, "no_title": 0, "bad_date": 0}
     conflicts = (WORK / "migrate_conflicts.jsonl").open("w") if not dry_run else None
     t0 = time.time()
 
@@ -478,6 +480,9 @@ def migrate(dry_run: bool = False) -> None:
                 continue
             if not (d.get("title") or "").strip():           # the matched collection keeps titled rows only
                 stats["no_title"] += 1
+                continue
+            if not is_valid_news_date(d.get("date")):
+                stats["bad_date"] += 1
                 continue
             v2_rows.append(_v2_doc(d, {k: v for k, v in d.items() if k.startswith("llm_")}))
         if dry_run:
@@ -526,10 +531,13 @@ def promote() -> int:
     q = {"origin": UNIVERSE_ORIGIN, "title": {"$nin": [None, ""]}}
     if state.get("last_id"):
         q["_id"] = {"$gt": ObjectId(state["last_id"])}
-    n, last, rows = 0, None, []
+    n, skipped_bad_date, last, rows = 0, 0, None, []
     for d in raw.find(q).sort("_id", 1).batch_size(1000):
-        rows.append(_v2_doc(d))
         last = d["_id"]
+        if not is_valid_news_date(d.get("date")):
+            skipped_bad_date += 1
+            continue
+        rows.append(_v2_doc(d))
         if len(rows) == 1000:
             n += _insert_new(v2, rows, BulkWriteError)
             rows = []
@@ -537,7 +545,10 @@ def promote() -> int:
         n += _insert_new(v2, rows, BulkWriteError)
     if last is not None:
         PROMOTE_STATE.write_text(json.dumps({"last_id": str(last), "at": datetime.now().isoformat()}))
-    print(f"promote: {n} rows into {MATCHED_COLLECTION}", flush=True)
+    msg = f"promote: {n} rows into {MATCHED_COLLECTION}"
+    if skipped_bad_date:
+        msg += f" (skipped {skipped_bad_date} invalid-date rows)"
+    print(msg, flush=True)
     return n
 
 

@@ -25,8 +25,14 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from urllib.parse import urlsplit
+
+_ROOT = Path(__file__).resolve().parents[2]
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+from collectors.news.date_guard import is_valid_news_date  # noqa: E402
 
 # The list is rebuilt every week (keyword_refresh_weekly) into a file outside the repository, so the
 # working tree stays clean; the copy beside this module is the list of 2026-11-10, used until the
@@ -130,9 +136,11 @@ def _generic_title(t: str, host: str, names) -> bool:
 
 
 def junk_reason(title: str, url: str = "", names: tuple[str, ...] | list[str] = (), symbol: str = "",
-                body: str | None = None) -> str | None:
+                body: str | None = None, date: str | None = None) -> str | None:
     """`body` is the article text when the caller has it: a generic title rejects the row only when the
-    body is short too (or unknown)."""
+    body is short too (or unknown). When `date` is provided, rejects out-of-range/malformed dates."""
+    if date is not None and not is_valid_news_date(date):
+        return "invalid_date"
     t = " ".join((title or "").split())
     host = domain_of(url)
     if _generic_title(t, host, names) and (body is None or len(" ".join(body.split())) < FULL_BODY_CHARS):
