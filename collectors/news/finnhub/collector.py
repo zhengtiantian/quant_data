@@ -83,7 +83,8 @@ def tracked_symbols():
     (so a stock bought tomorrow is followed from its next run on)."""
     out = {}
     try:
-        for d in MongoClient(MONGO_URI)["quant_data"]["stock_universe"].find({}, {"symbol": 1, "name": 1, "_id": 0}):
+        q = {} if os.getenv("FINNHUB_INCLUDE_EXTENDED", "0") == "1" else {"tier": {"$ne": "extended"}}
+        for d in MongoClient(MONGO_URI)["quant_data"]["stock_universe"].find(q, {"symbol": 1, "name": 1, "_id": 0}):
             out[d["symbol"]] = d.get("name") or d["symbol"]
     except Exception as exc:  # noqa: BLE001
         print("stock_universe unavailable:", exc)

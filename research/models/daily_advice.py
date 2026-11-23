@@ -34,7 +34,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-EP_DIR = Path(os.getenv("EP_DIR", "/Volumes/Data4T/earnings_policy"))
+EP_DIR = Path(
+    os.getenv("EP_DIR")
+    or (
+        os.getenv("ADVICE_UNIVERSE_DIR", "/Volumes/Data4T/universe/bars")
+        if os.getenv("ADVICE_INCLUDE_UNIVERSE", "0") == "1"
+        else "/Volumes/Data4T/earnings_policy"
+    )
+)
 OUT = Path(os.getenv("ADVICE_DIR", "/Volumes/Data4T/daily_advice"))
 # The stocks to advise on are the ones held now, read from quant_ai (its database is the record of the
 # portfolio); the list was hard-coded in the DAG until 2026-11-21 and drifted from the real holdings.

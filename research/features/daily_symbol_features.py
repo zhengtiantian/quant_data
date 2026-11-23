@@ -65,7 +65,7 @@ MIN_VALID_NEWS_DATE = pd.Timestamp(os.getenv("FEATURE_MIN_VALID_DATE", "1990-01-
 # The 490 universe companies' articles share news_articles / the matched collection since 2026-11-10
 # (origin=universe_backfill). Left out unless FEATURE_INCLUDE_UNIVERSE=1, so the daily features, signals
 # and models keep the stocks they were built on until the user brings the 490 in.
-_UNIVERSE_FILTER = ({} if os.getenv("FEATURE_INCLUDE_UNIVERSE", "0") == "1"
+_UNIVERSE_FILTER = ({} if os.getenv("FEATURE_INCLUDE_UNIVERSE", "1") == "1"
                     else {"origin": {"$ne": "universe_backfill"}})
 # Universe rows the relevance student judged not about the company stay in the matched collection
 # marked company_match_v2.matched = false (2026-11-10); they never count.
@@ -965,7 +965,10 @@ def save_features(feature_df: pd.DataFrame) -> int:
     col.create_index([("symbol", 1), ("date", 1)], unique=True)
 
     if base_start is not None:
-        col.delete_many({"date": {"$gte": base_start.date().isoformat()}})
+        col.delete_many({
+            "date": {"$gte": base_start.date().isoformat()},
+            "symbol": {"$in": feature_df["symbol"].unique().tolist()},
+        })
     else:
         col.delete_many({})
 

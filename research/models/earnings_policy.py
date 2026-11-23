@@ -479,10 +479,16 @@ def report(pk, holdings):
             print("  holdings:", "; ".join(f"{r.symbol} {r.date} gap {r.gap:+.1f}% -> {r.action} {r.gain:+.2f}%" for r in hp.itertuples()))
 
 
+def universe_query() -> dict:
+    """Restrict earnings_policy to core tier unless EP_INCLUDE_UNIVERSE=1."""
+    return {} if os.getenv("EP_INCLUDE_UNIVERSE", "0") == "1" else {"tier": {"$ne": "extended"}}
+
+
 def main():
     stage = sys.argv[1] if len(sys.argv) > 1 else "all"
     db = mongo()
-    uni = {d["symbol"]: d.get("sector") or "Unknown" for d in db["stock_universe"].find({}, {"symbol": 1, "sector": 1, "_id": 0})}
+    uni_query = universe_query()
+    uni = {d["symbol"]: d.get("sector") or "Unknown" for d in db["stock_universe"].find(uni_query, {"symbol": 1, "sector": 1, "_id": 0})}
     only = [s.strip().upper() for s in os.getenv("EP_SYMBOLS", "").split(",") if s.strip()]
     symbols = only or sorted(uni)
     holdings = ["INTC", "STX", "TSM", "SKHY", "WDC"]

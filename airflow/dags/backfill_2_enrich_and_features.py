@@ -86,6 +86,7 @@ with DAG(
         extra_env={
             "FEATURE_OUTPUT_COLLECTION": "daily_symbol_features",
             "FEATURE_LLM_COLLECTION": "news_articles_company_matched_v2",
+            "FEATURE_INCLUDE_UNIVERSE": "1",
         },
         execution_timeout=timedelta(hours=3),
     )
@@ -102,6 +103,7 @@ with DAG(
             "LM_STUDIO_URL": SLM_API_URL,
             "EMBED_MODEL": os.getenv("EMBED_MODEL", "text-embedding-nomic-embed-text-v1.5"),
             "QDRANT_URL": os.getenv("QDRANT_URL", "http://localhost:26333"),
+            "INDEX_INCLUDE_UNIVERSE": "1",
         },
         append_env=True,
         execution_timeout=timedelta(hours=2),

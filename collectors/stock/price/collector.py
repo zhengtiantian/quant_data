@@ -42,7 +42,8 @@ def load_stock_universe():
     client = MongoClient(MONGO_URI)
     col = client["quant_data"]["stock_universe"]
 
-    stocks = list(col.find({}, {"symbol": 1, "_id": 0}))
+    q = {} if os.getenv("PRICE_INCLUDE_EXTENDED", "0") == "1" else {"tier": {"$ne": "extended"}}
+    stocks = list(col.find(q, {"symbol": 1, "_id": 0}))
     return [s["symbol"] for s in stocks]
 
 

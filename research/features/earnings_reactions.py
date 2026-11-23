@@ -97,7 +97,8 @@ def events_for(symbol: str) -> list[dict]:
 def main() -> int:
     db = MongoClient(MONGO_URI)["quant_data"]
     only = [s.strip().upper() for s in os.getenv("EARNINGS_SYMBOLS", "").split(",") if s.strip()]
-    symbols = only or [d["symbol"] for d in db["stock_universe"].find({}, {"symbol": 1, "_id": 0})]
+    q = {} if os.getenv("EARNINGS_INCLUDE_EXTENDED", "0") == "1" else {"tier": {"$ne": "extended"}}
+    symbols = only or [d["symbol"] for d in db["stock_universe"].find(q, {"symbol": 1, "_id": 0})]
     if not only:
         try:                                     # a holding outside the universe still needs its history
             held = requests.get(QUANT_AI_SYMBOLS, timeout=5).json().get("held") or []

@@ -41,6 +41,13 @@ with DAG(
         execution_timeout=timedelta(minutes=30),
     )
 
+    refresh_price_history = host_task(
+        "refresh_price_history",
+        "collectors/stock/price/10y_1d_history_collector.py",
+        extra_env={"PRICE_HISTORY_PERIOD": "5d"},
+        execution_timeout=timedelta(minutes=20),
+    )
+
     premarket = host_task(
         "premarket_signals",
         "collectors/premarket/collector.py",
@@ -67,6 +74,7 @@ with DAG(
         extra_env={
             "FEATURE_OUTPUT_COLLECTION": "daily_symbol_features",
             "FEATURE_LLM_COLLECTION": "news_articles_company_matched_v2",
+            "FEATURE_INCLUDE_UNIVERSE": "1",
         },
         execution_timeout=timedelta(hours=2),
     )
@@ -97,8 +105,8 @@ with DAG(
     )
 
     wait = wait_for_night_chain()          # news features come from the nightly chain
-    wait >> [daily_price, premarket, analyst, macro]
-    [daily_price, premarket, analyst, macro] >> features >> signals >> [positions, backtest] >> data_quality
+    wait >> [daily_price, refresh_price_history, premarket, analyst, macro]
+    [daily_price, refresh_price_history, premarket, analyst, macro] >> features >> signals >> [positions, backtest] >> data_quality
 
     # job_agent's daily scrape runs in its own Airflow DAGs (job_agent_daily.py), 11:00
     # and 16:00 (2026-10-26: started after this chain at ~05:00 it found almost nothing new).

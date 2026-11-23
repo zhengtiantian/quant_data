@@ -934,6 +934,8 @@ def load_companies():
     if TARGET_SYMBOLS_LIMIT:
         query["symbol"] = {"$in": TARGET_SYMBOLS_LIMIT}
         print(f"🎯 Filtering active: Only collecting for {TARGET_SYMBOLS_LIMIT}")
+    elif os.getenv("GDELT_INCLUDE_EXTENDED", "0") != "1":
+        query["tier"] = {"$ne": "extended"}
 
     data = list(col.find(query, {"_id": 0, "symbol": 1, "name": 1, "related_keywords": 1}))
     print(f"✅ Loaded {len(data)} companies from {SRC_COLLECTION}")

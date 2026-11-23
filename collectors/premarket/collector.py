@@ -47,7 +47,8 @@ _AH_END_H = 20     # 20:00 ET — after-hours close
 
 def load_universe() -> list[str]:
     client = MongoClient(MONGO_URI)
-    docs = list(client[DB_NAME][UNIVERSE_COLLECTION].find({}, {"symbol": 1, "_id": 0}))
+    q = {} if os.getenv("PREMARKET_INCLUDE_EXTENDED", "0") == "1" else {"tier": {"$ne": "extended"}}
+    docs = list(client[DB_NAME][UNIVERSE_COLLECTION].find(q, {"symbol": 1, "_id": 0}))
     return sorted(d["symbol"] for d in docs)
 
 
