@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pandas as pd
 
-from tests.conftest import FakeCollection
+from conftest import FakeCollection
 from tools import sync_universe_593
 from research.models import earnings_policy
 

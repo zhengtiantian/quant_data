@@ -6,7 +6,6 @@ from pathlib import Path
 from urllib.parse import urlparse, urlunparse
 
 import pandas as pd
-import yfinance as yf
 from dotenv import load_dotenv
 from pymongo import MongoClient, UpdateOne, errors
 
@@ -151,6 +150,8 @@ def extract_batch_frames(df: pd.DataFrame, yf_to_canonical: dict[str, str]) -> d
 # =========================================================
 
 def fetch_daily_history(symbol, period="10y", interval="1d"):
+    import yfinance as yf
+
     try:
         df = yf.download(
             to_yf_symbol(symbol),
@@ -174,6 +175,8 @@ def fetch_batch_history(symbols: list[str], period: str = "1mo", interval: str =
     """Fetch a batch of symbols via a single `yf.download` call, with single-symbol fallback."""
     if not symbols:
         return []
+    import yfinance as yf
+
     yf_to_canon = {to_yf_symbol(s): s for s in symbols}
     try:
         df = yf.download(
