@@ -47,6 +47,7 @@ from collectors.news.gdelt.special_rules.slm_filter import SLMFilter
 
 if str(CURRENT.parent) not in sys.path:
     sys.path.insert(0, str(CURRENT.parent))
+import key_people  # noqa: E402 - key-person leadership rule override
 import prefilter  # noqa: E402 - rules that reject non-news pages before a model is asked
 
 MONGO_URI = os.getenv("LOCAL_MONGO_URI", "mongodb://root:root@127.0.0.1:37018/")
@@ -91,6 +92,8 @@ SCAN_OTHER = os.getenv("V2_SCAN_OTHER", "false").lower() == "true"
 # plan-B question "is the article materially about this company?") instead of LM Studio: a fetched
 # batch goes through the model together, ~21 articles/s against ~4. No reassignment in that mode.
 ENGINE = os.getenv("V2_ENGINE", "slm").lower()
+# 2026-11-24: GD1 single-model cutover — default relevance student is gd1_relevance (Qwen3-1.7B + GD1 LoRA).
+V2_STUDENT_SPEC = os.getenv("V2_STUDENT_SPEC", "gd1_relevance")
 # V2_ANNOTATE=1 writes the verdict onto rows already in the target (matched true / false) instead
 # of copying matches in: for the universe rows, which were promoted there on rules alone and carry
 # labels that a ReplaceOne from the source row would drop.
@@ -500,14 +503,15 @@ def get_student():
     if _student is None:
         sys.path.insert(0, str(CURRENT.parent))
         import mlx_students
-        _student = mlx_students.Student("relevance")
+        _student = mlx_students.Student(V2_STUDENT_SPEC)
     return _student
 
 
 def process_batch_student(docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The student's verdict for a fetched batch, one row per doc in the same shape as process_doc.
-    Same gate as the SLM path (a symbol, a title, the company named when it has keywords); a thin or
-    missing body is judged on the title alone. An answer that is neither YES nor NO is a reject."""
+    Same gate as the SLM path (a symbol, a title, the company named or a key-person leadership hit
+    when it has keywords); a thin or missing body is judged on the title alone. An answer that is
+    neither YES nor NO is rejected unless rescued by key_people.hit()."""
     import mlx_students as ms
     rows: list[dict[str, Any] | None] = [None] * len(docs)
     ask = []
@@ -524,20 +528,23 @@ def process_batch_student(docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         thin = doc.get("data_quality") == "title_only" or _is_thin_body(content)
         body = "" if thin else content
         mention = _has_direct_mention(symbol, title, body)
-        if REQUIRE_DIRECT_MENTION and symbol in _SCAN_PATTERNS and not mention:
+        kp_hit = key_people.hit(symbol, title)
+        if REQUIRE_DIRECT_MENTION and symbol in _SCAN_PATTERNS and not mention and not kp_hit:
             rows[i] = {"_id": doc["_id"], "status": "reject", "symbol": symbol, "model": "direct_mention_gate", "engine": "student"}
             continue
         name = COMPANY_UNIVERSE.get(symbol, (symbol, []))[0]
-        ask.append((i, symbol, thin, mention, ms.relevance_input(symbol, name, title, body)))
+        ask.append((i, symbol, thin, mention, kp_hit, ms.relevance_input(symbol, name, title, body)))
     if not ask:                      # everything settled by rule: the model is not loaded for it
         return rows  # type: ignore[return-value]
     student = get_student()
-    answers = student.generate([a[4] for a in ask])
-    for (i, symbol, thin, mention, _), text in zip(ask, answers):
-        if ms.parse_relevance(text):
+    answers = student.generate([a[5] for a in ask])
+    for (i, symbol, thin, mention, kp_hit, _), text in zip(ask, answers):
+        said = ms.parse_relevance(text)
+        if said or kp_hit:
+            model = student.id if said else f"key_person:{kp_hit}"
             rows[i] = {"_id": docs[i]["_id"], "status": "match", "symbol": symbol, "reassigned": False,
-                       "title_only": thin, "direct_mention": mention, "model": student.id, "engine": "student",
-                       "doc": docs[i]}
+                       "title_only": thin, "direct_mention": bool(mention or kp_hit),
+                       "model": model, "engine": "student", "doc": docs[i]}
         else:
             rows[i] = {"_id": docs[i]["_id"], "status": "reject", "symbol": symbol, "model": student.id, "engine": "student"}
     return rows  # type: ignore[return-value]

@@ -41,6 +41,7 @@ LIMIT = int(os.getenv("GD1_LIMIT", "0"))
 FETCH_BATCH = int(os.getenv("GD1_FETCH_BATCH", "512"))
 DRY_RUN = os.getenv("GD1_DRY_RUN", "0") == "1"
 INCLUDE_UNIVERSE = os.getenv("GD1_INCLUDE_UNIVERSE", "0") == "1"
+LABEL_ALL = os.getenv("GD1_LABEL_ALL", "0") == "1"
 # GD1_REAPPLY_RULES=1: no model; re-apply the key-person rule to rows that already have student_gd1
 REAPPLY = os.getenv("GD1_REAPPLY_RULES", "0") == "1"
 # the N.6 student once its adapter is installed, the earlier one until then
@@ -118,14 +119,34 @@ def main() -> None:
         args = [(d.get("symbol") or "", d.get("name") or d.get("symbol") or "", d.get("title") or "", d.get("content") or "")
                 for d in docs]
         rel_txt = rel.generate([ms.relevance_input(*a) for a in args])
-        others = [ms.v3_others(a[0], a[2], a[3]) if v3 else [] for a in args]
-        lab_txt = lab.generate([ms.label_v3_input(*a, o) if v3 else ms.label_input(*a) for a, o in zip(args, others)])
+        verdicts = [
+            rule_verdict(ms.parse_relevance(rt), d.get("symbol"), d.get("title"))
+            for d, rt in zip(docs, rel_txt)
+        ]
+        # Skip expensive 64-token v3 label inference on irrelevant docs unless GD1_LABEL_ALL=1
+        to_label_idx = [
+            idx for idx, (relevant, _) in enumerate(verdicts)
+            if relevant is True or LABEL_ALL
+        ]
+        others: list[list[str]] = [[] for _ in docs]
+        lab_txt: list[str | None] = [None] * len(docs)
+        if to_label_idx:
+            sub_others = [ms.v3_others(*args[idx][:3], args[idx][3]) if v3 else [] for idx in to_label_idx]
+            sub_prompts = [
+                ms.label_v3_input(*args[idx], o) if v3 else ms.label_input(*args[idx])
+                for idx, o in zip(to_label_idx, sub_others)
+            ]
+            sub_out = lab.generate(sub_prompts)
+            for idx, o, lt in zip(to_label_idx, sub_others, sub_out):
+                others[idx] = o
+                lab_txt[idx] = lt
+
         now, ops = datetime.now(timezone.utc), []
-        for d, rt, lt, o in zip(docs, rel_txt, lab_txt, others):
+        for d, rt, lt, o, (relevant, rule) in zip(docs, rel_txt, lab_txt, others, verdicts):
             title = d.get("title") or ""
-            said, label = ms.parse_relevance(rt), (v3_label(lt, title, o) if v3 else to_label(lt, title))
-            relevant, rule = rule_verdict(said, d.get("symbol"), d.get("title"))
-            unparsed += said is None or label is None
+            said = ms.parse_relevance(rt)
+            label = None if lt is None else (v3_label(lt, title, o) if v3 else to_label(lt, title))
+            unparsed += said is None or (lt is not None and label is None)
             kept += relevant is True
             value = {"relevant": relevant, "student_relevant": said, "rel_rule": rule,
                      "rel_model": rel.id, "label_model": lab.id, "at": now,

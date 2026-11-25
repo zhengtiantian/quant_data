@@ -55,8 +55,9 @@ import shutil
 import sys
 import time
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -82,6 +83,35 @@ MAX_PER_COMPANY = 10
 KINDS = {"product", "brand", "service", "subsidiary", "executive"}
 DOUBT_RE = re.compile(r"\b(former|formerly|discontinued|defunct|category|generic|not a specific|being acquired|"
                       r"to acquire|acquiring|bid|stake|partner|featuring|uses|used in|not owned)\b", re.I)
+AUTO_MIN_TERM_LEN = int(os.getenv("KEYWORD_AUTO_MIN_LEN", "4"))
+_DIGIT_PREFIX_RE = re.compile(r"^\d")
+_TITLE_PREFIX_RE = re.compile(
+    r"^(?:ceo|cfo|coo|cto|cio|cmo|vp|svp|evp|president|chair(?:man|woman|person)?|director|chief)\s+",
+    re.I,
+)
+
+
+def auto_term_caveat(term: str, reason: str = "", known_keywords: Iterable[str] = ()) -> str | None:
+    """Return a caveat code when a term is risky for auto-add, or None when clean."""
+    t = (term or "").strip()
+    if not t:
+        return None
+    if _DIGIT_PREFIX_RE.match(t):
+        return "digit_prefix"
+    if _TITLE_PREFIX_RE.match(t):
+        return "title_prefix"
+    if len(t) < AUTO_MIN_TERM_LEN:
+        return "too_short"
+    lo = t.lower()
+    for k in known_keywords or ():
+        if not isinstance(k, str):
+            continue
+        k_lo = k.strip().lower()
+        if k_lo and k_lo != lo and (lo in (f"{k_lo}s", f"{k_lo}es") or k_lo in (f"{lo}s", f"{lo}es")):
+            return "plural_duplicate"
+    if reason and DOUBT_RE.search(reason):
+        return "doubt_reason"
+    return None
 
 STOP = set("""a an the and or but nor of to in on at by for from with without into onto over under after before
 since until about as is are was were be been being has have had do does did will would can could should may
@@ -364,7 +394,9 @@ Is "{term}" a name that, in the news, refers to this company or to something it 
 products, brands, services or subsidiaries, or one of its current executives?
 Answer "none" for: a person who is not its executive (actor, athlete, reporter, analyst, politician), another
 company (a rival, partner, customer, supplier, or a company it is only bidding for), a place, an event, a
-number or amount, a generic technical term (GPU, OLED, SSD), or a fragment of a longer name.
+number or amount, a generic technical term (GPU, OLED, SSD), a single movie, TV show, book or game title,
+a one-off marketing campaign or seasonal promotion, a title+surname phrase (like "CEO Smith" instead of
+a full name), a truncated model/version fragment (like "18e" or "Pro Max"), or a fragment of a longer name.
 
 Reply with JSON only: {{"kind": "product|brand|service|subsidiary|executive|none", "reason": "<at most 12 words>"}}"""
 
@@ -417,8 +449,11 @@ def judge(res: dict, deadline: float | None = None) -> dict:
             # 2026-11-04 dry run: "11 PC", "18 Pro", "9 Pro" (fragments of Windows 11 PC, iPhone 18 Pro) and
             # reasons that undo the kind ("a former COO", "a discontinued Kindle", "a product category",
             # "being acquired") were judged as products / executives
-            caveat = c["term"].split()[0].isdigit() or bool(DOUBT_RE.search(c["reason"]))
+            caveat_reason = auto_term_caveat(c["term"], c["reason"], c.get("current_keywords") or ())
+            caveat = bool(caveat_reason)
             c["caveat"] = caveat
+            if caveat_reason:
+                c["caveat_reason"] = caveat_reason
             c["tier"] = ("model_none" if v["kind"] == "none" else
                          "add" if c["co_mention"] >= STRONG and not weak and not caveat else "weak")
     tiers = Counter(c["tier"] for c in cands)
@@ -735,6 +770,9 @@ def apply(dry_run: bool = False) -> list:
 AUTO_MIN_STORIES, AUTO_MIN_SITES = 3, 3
 AUDIT_MIN_N, AUDIT_KEEP_MIN, AUDIT_KEEP_OK = 10, 0.3, 0.5
 CONFIRM_DAYS, FLOOD_PER_WEEK = 14, 200
+IDLE_RETIRE_DAYS = int(os.getenv("KEYWORD_IDLE_RETIRE_DAYS", "30"))
+EXPIRE_DAYS = int(os.getenv("KEYWORD_EXPIRE_DAYS", "21"))
+EXPIRE_KEEP_RECENT_RUNS = 2
 
 
 def settings() -> dict:
@@ -755,28 +793,112 @@ def _write_decisions(change) -> dict:
     return cur
 
 
-def auto_eligible(p: dict) -> bool:
+def auto_eligible(p: dict, *, existing_terms: Iterable[str] | None = None) -> bool:
     s = p.get("screen") or {}
-    return (p.get("tier") == "add" and "risks" in s and not s["risks"] and bool(s.get("claude"))
-            and (p.get("stories") or 0) >= AUTO_MIN_STORIES and (p.get("sites") or 0) >= AUTO_MIN_SITES)
+    if not (
+        p.get("tier") == "add"
+        and "risks" in s
+        and not s["risks"]
+        and bool(s.get("claude"))
+        and (p.get("stories") or 0) >= AUTO_MIN_STORIES
+        and (p.get("sites") or 0) >= AUTO_MIN_SITES
+    ):
+        return False
+    term = p.get("term")
+    if term is not None:
+        known = list(p.get("current_keywords") or ()) + list(existing_terms or ())
+        if auto_term_caveat(term, p.get("reason") or "", known) is not None:
+            return False
+    return True
+
+
+def auto_reject_reason(p: dict) -> str | None:
+    """Return a rejection reason for high-risk screened candidates, or None."""
+    if p.get("tier") not in SCREEN_TIERS:
+        return None
+    s = p.get("screen") or {}
+    if "risks" not in s:
+        return None
+    codes = {r.get("code") for r in s.get("risks") or []}
+    if "flood" in codes:
+        return "auto-rejected: flood risk (>=300/mo)"
+    if {"claude", "history"} <= codes:
+        return "auto-rejected: claude + history risk"
+    return None
+
+
+def _recent_run_weeks() -> set[str]:
+    if not OUT.exists():
+        return set()
+    return {p.stem for p in sorted((OUT / "runs").glob("????-??-??.json"))[-EXPIRE_KEEP_RECENT_RUNS:]}
+
+
+def is_proposal_expired(
+    last_week: str | None,
+    recent_weeks: set[str],
+    *,
+    today: date | None = None,
+    expire_days: int = EXPIRE_DAYS,
+) -> bool:
+    """True when an undecided proposal has aged >= expire_days and did not recur in recent runs."""
+    if not last_week or last_week in recent_weeks:
+        return False
+    try:
+        week_d = date.fromisoformat(last_week[:10])
+    except ValueError:
+        return False
+    return ((today or datetime.now().date()) - week_d).days >= expire_days
 
 
 def auto_decide(dry_run: bool = False) -> list:
     props, decisions = proposals(), _read(OUT / "decisions.json", {})
-    picks = sorted(pid for pid, p in props.items() if pid not in decisions and auto_eligible(p))
+    known_by_company: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for (rs, sym), (_p, _cfg, match, _k, _rm) in load_rules().items():
+        known_by_company[(rs, sym)].update(match)
+    for pid, d in decisions.items():
+        if d.get("decision") == "add" and pid in props:
+            p = props[pid]
+            known_by_company[(p["set"], p["symbol"])].add(p["term"])
+
+    picks: list[str] = []
+    rejects: list[tuple[str, str]] = []
+    for pid in sorted(props):
+        if pid in decisions:
+            continue
+        p = props[pid]
+        key = (p["set"], p["symbol"])
+        if auto_eligible(p, existing_terms=known_by_company[key]):
+            picks.append(pid)
+            known_by_company[key].add(p["term"])
+            continue
+        reason = auto_reject_reason(p)
+        if reason:
+            rejects.append((pid, reason))
+
     on = bool(settings().get("auto_apply")) and not dry_run
-    preview = {"at": now_iso(), "auto_apply": on, "ids": picks}
+    preview = {
+        "at": now_iso(),
+        "auto_apply": on,
+        "ids": picks,
+        "reject_ids": [pid for pid, _ in rejects],
+    }
     tmp = OUT / "auto_preview.json.tmp"
     tmp.write_text(json.dumps(preview, indent=1, ensure_ascii=False))
     tmp.rename(OUT / "auto_preview.json")
-    if on and picks:
+    if on and (picks or rejects):
         now = datetime.now().isoformat(timespec="seconds")
 
-        def add(cur):
+        def apply_auto(cur):
             for pid in picks:
                 cur.setdefault(pid, {"decision": "add", "at": now, "by": "auto", "history": "first_seen"})
-        _write_decisions(add)
-    print(f"auto_decide: {len(picks)} eligible, {'added' if on else 'preview only'}", flush=True)
+            for pid, reason in rejects:
+                cur.setdefault(pid, {"decision": "reject", "at": now, "by": "auto", "reason": reason})
+
+        _write_decisions(apply_auto)
+    print(
+        f"auto_decide: {len(picks)} add_eligible, {len(rejects)} auto_reject_eligible, {'applied' if on else 'preview only'}",
+        flush=True,
+    )
     return picks
 
 
@@ -788,6 +910,24 @@ def _own_names(rs: str, sym: str):
     if prim:
         pats.append(re.compile(r"(?<!\w)(" + "|".join(re.escape(k) for k in sorted(prim, key=len, reverse=True)) + r")(?!\w)"))
     return lambda text: any(p.search(text) for p in pats)
+
+
+def audit_verdict(*, by: str, age: int, brought_in: int, kept: int, per_week: float) -> tuple[str, str | None]:
+    """Compute post-deploy audit verdict without blindly confirming 0-hit terms."""
+    if by == "auto":
+        if brought_in >= AUDIT_MIN_N and kept / brought_in < AUDIT_KEEP_MIN:
+            return ("revert", f"the relevance model kept {kept} of {brought_in}")
+        if age >= 1 and per_week > FLOOD_PER_WEEK:
+            return ("revert", f"{per_week:.0f} articles a week")
+        if age >= IDLE_RETIRE_DAYS and brought_in == 0:
+            return ("revert", f"0 articles brought in over {age} days (idle)")
+    if age >= CONFIRM_DAYS and brought_in >= AUDIT_MIN_N and kept / brought_in >= AUDIT_KEEP_OK:
+        return ("confirmed", None)
+    if brought_in >= AUDIT_MIN_N and kept / brought_in < AUDIT_KEEP_MIN:
+        return ("poor", None)
+    if age >= CONFIRM_DAYS and brought_in < AUDIT_MIN_N:
+        return ("idle", None)
+    return ("watching", None)
 
 
 def audit(dry_run: bool = False) -> dict:
@@ -804,16 +944,28 @@ def audit(dry_run: bool = False) -> dict:
     if entries:
         db = MongoClient(os.environ["MONGO_URI"])[m2.DB_NAME]
         since = min(a["approved"][:10].replace("-", "") for _rs, _s, a in entries)
-        core = sorted({s for rs, s, _a in entries if rs == "core"})
-        docs = defaultdict(list)
         proj = {"symbol": 1, "url": 1, "date": 1, "title": 1,
                 "content": {"$substrCP": [{"$ifNull": ["$content", ""]}, 0, m2.CONTENT_CHARS]}}
-        for d in db[m2.SOURCE_COLLECTION].aggregate([{"$match": {"date": {"$gte": since}, "symbol": {"$in": core},
-                                                                 "origin": {"$ne": m2.UNIVERSE_ORIGIN}}}, {"$project": proj}],
-                                                    allowDiskUse=True, batchSize=5000):
-            docs[d["symbol"]].append(d)
-        kept = {(r["symbol"], r["url"]) for r in db[m2.TARGET_COLLECTION].find(
-            {"symbol": {"$in": core}, "date": {"$gte": since}}, {"symbol": 1, "url": 1})}
+        docs: dict[tuple[str, str], list] = defaultdict(list)
+        kept: set[tuple[str, str, str]] = set()
+        for rs, sym_filter in (
+            ("core", {"origin": {"$ne": m2.UNIVERSE_ORIGIN}}),
+            ("universe", {"origin": m2.UNIVERSE_ORIGIN}),
+        ):
+            syms = sorted({s for r, s, _a in entries if r == rs})
+            if not syms:
+                continue
+            for d in db[m2.SOURCE_COLLECTION].aggregate(
+                [{"$match": {"date": {"$gte": since}, "symbol": {"$in": syms}, **sym_filter}}, {"$project": proj}],
+                allowDiskUse=True,
+                batchSize=5000,
+            ):
+                docs[(rs, d["symbol"])].append(d)
+            for r in db[m2.TARGET_COLLECTION].find(
+                {"symbol": {"$in": syms}, "date": {"$gte": since}, "company_match_v2.matched": {"$ne": False}, **sym_filter},
+                {"symbol": 1, "url": 1},
+            ):
+                kept.add((rs, r["symbol"], r["url"]))
         decisions = _read(OUT / "decisions.json", {})
         now = datetime.now()
         for rs, sym, a in entries:
@@ -821,28 +973,20 @@ def audit(dry_run: bool = False) -> dict:
             age = (now - datetime.fromisoformat(a["approved"][:19])).days
             row = {"set": rs, "symbol": sym, "term": a["term"], "approved": a["approved"], "days": age,
                    "by": (decisions.get(pid) or {}).get("by") or "user"}
-            if rs == "core":
-                own, pat = _own_names(rs, sym), re.compile(r"(?<!\w)" + re.escape(a["term"]) + r"(?!\w)", re.I)
-                day0 = a["approved"][:10].replace("-", "")
-                mine_ = [d for d in docs.get(sym, []) if (d.get("date") or "") >= day0
-                         and pat.search(f"{d.get('title') or ''} {d.get('content') or ''}")
-                         and not own(f"{d.get('title') or ''} {d.get('content') or ''}")]
-                n, k = len(mine_), sum((sym, d["url"]) in kept for d in mine_)
-                row.update(brought_in=n, kept=k, keep_rate=round(k / n, 3) if n else None,
-                           per_week=round(n / max(1, age) * 7, 1),
-                           examples=[{"title": d.get("title"), "url": d.get("url"), "kept": (sym, d["url"]) in kept} for d in mine_[:5]])
-                if row["by"] == "auto" and ((n >= AUDIT_MIN_N and k / n < AUDIT_KEEP_MIN) or (age >= 1 and row["per_week"] > FLOOD_PER_WEEK)):
-                    row["verdict"] = "revert"
-                    row["reason"] = (f"{row['per_week']:.0f} articles a week" if row["per_week"] > FLOOD_PER_WEEK
-                                     else f"the relevance model kept {k} of {n}")
-                elif age >= CONFIRM_DAYS and (n < AUDIT_MIN_N or k / n >= AUDIT_KEEP_OK):
-                    row["verdict"] = "confirmed"
-                elif n >= AUDIT_MIN_N and k / n < AUDIT_KEEP_MIN:
-                    row["verdict"] = "poor"                   # a term the user added: shown, not undone
-                else:
-                    row["verdict"] = "watching"
-            else:
-                row["verdict"] = "confirmed" if age >= CONFIRM_DAYS else "watching"   # universe rows: kept at the backfill
+            own, pat = _own_names(rs, sym), re.compile(r"(?<!\w)" + re.escape(a["term"]) + r"(?!\w)", re.I)
+            day0 = a["approved"][:10].replace("-", "")
+            mine_ = [d for d in docs.get((rs, sym), []) if (d.get("date") or "") >= day0
+                     and pat.search(f"{d.get('title') or ''} {d.get('content') or ''}")
+                     and not own(f"{d.get('title') or ''} {d.get('content') or ''}")]
+            n, k = len(mine_), sum((rs, sym, d["url"]) in kept for d in mine_)
+            per_week = round(n / max(1, age) * 7, 1)
+            row.update(brought_in=n, kept=k, keep_rate=round(k / n, 3) if n else None,
+                       per_week=per_week,
+                       examples=[{"title": d.get("title"), "url": d.get("url"), "kept": (rs, sym, d["url"]) in kept} for d in mine_[:5]])
+            verdict, verdict_reason = audit_verdict(by=row["by"], age=age, brought_in=n, kept=k, per_week=per_week)
+            row["verdict"] = verdict
+            if verdict_reason:
+                row["reason"] = verdict_reason
             report["terms"][pid] = row
         if not dry_run:
             stamp = datetime.now().isoformat(timespec="seconds")
@@ -1029,10 +1173,19 @@ def rescan(deadline: float | None = None) -> bool:
 
 def status() -> dict:
     props, dec = proposals(), _read(OUT / "decisions.json", {})
+    recent = _recent_run_weeks()
+    expired = sum(
+        1 for k, p in props.items()
+        if k not in dec and p.get("tier") in SCREEN_TIERS and is_proposal_expired(p.get("run"), recent)
+    )
+    pending = sum(
+        1 for k, p in props.items()
+        if k not in dec and p.get("tier") in SCREEN_TIERS and not is_proposal_expired(p.get("run"), recent)
+    )
     out = {"runs": sorted(p.stem for p in (OUT / "runs").glob("????-??-??.json")) if OUT.exists() else [],
            "proposals": len(props), "tiers": dict(Counter(p.get("tier") for p in props.values())),
            "decided": dict(Counter(d["decision"] for d in dec.values() if d.get("decision"))),
-           "pending": sum(1 for k, p in props.items() if k not in dec and p.get("tier") in ("add", "weak")),
+           "pending": pending, "expired": expired,
            "rescan_pending": {f"{rs} since {since}": len(v) for (rs, since), v in _rescan_pending().items()},
            "rescanned": len(_read(OUT / "rescan.json", {}))}
     print(json.dumps(out), flush=True)

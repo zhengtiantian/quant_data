@@ -79,6 +79,7 @@ with DAG(
     pulse >> BashOperator(
         task_id="release_extract",
         on_failure_callback=notify_failure,
+        pool="lm_gpu",
         trigger_rule="all_done",
         bash_command=f"cd {ROOT} && " + lm_command(f"{PYTHON} {ROOT}/research/models/earnings_releases.py extract",
                                                    "qwen3.5-9b-mlx", workers_env=("LM_WORKERS",)),

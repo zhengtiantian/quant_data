@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -12,6 +13,34 @@ from airflow.operators.bash import BashOperator
 
 ROOT = "/Users/xiz/Quant_trade/quant_data"
 PYTHON = f"{ROOT}/.venv311/bin/python"
+AIRFLOW_LOG_DIR = Path(os.getenv("AIRFLOW_LOG_DIR", "/Volumes/Data4T/docker-volumes/airflow_logs"))
+_TOKEN_RE = re.compile(r"([?&](?:token|apiKey|apikey|key)=)[^&\s'\"]+")
+
+
+def _redact_secrets(text: str) -> str:
+    return _TOKEN_RE.sub(r"\1***", text)
+
+
+def _extract_task_log_tail(ti) -> tuple[str, str]:
+    """Return (short_error_tail, log_path_str) from the failed task attempt log, never raising."""
+    try:
+        dag_id = getattr(ti, "dag_id", None)
+        run_id = getattr(ti, "run_id", None)
+        task_id = getattr(ti, "task_id", None)
+        try_number = getattr(ti, "try_number", None)
+        if not (dag_id and run_id and task_id and try_number):
+            return "", ""
+        log_path = AIRFLOW_LOG_DIR / f"dag_id={dag_id}" / f"run_id={run_id}" / f"task_id={task_id}" / f"attempt={try_number}.log"
+        if not log_path.exists():
+            return "", ""
+        lines = log_path.read_text(encoding="utf-8", errors="ignore").splitlines()
+        sub_lines = [l.split("INFO - ", 1)[1].strip() for l in lines if "{subprocess.py:106} INFO - " in l]
+        candidates = sub_lines or lines
+        err_lines = [l for l in candidates[-12:] if l and not l.startswith("Traceback (most recent call last)")]
+        tail = _redact_secrets(" | ".join(err_lines[-3:]))[:240]
+        return tail, str(log_path)
+    except Exception:  # noqa: BLE001
+        return "", ""
 
 
 def _load_dotenv_value(key: str) -> str | None:
@@ -72,14 +101,25 @@ def notify_failure(context) -> None:
     quant_ai's freshness watchdog covers the case where nothing runs at all."""
     ti = context.get("task_instance")
     dag_id, task_id = getattr(ti, "dag_id", "?"), getattr(ti, "task_id", "?")
-    err = str(context.get("exception") or "")[:200]
+    err = _redact_secrets(str(context.get("exception") or ""))[:200]
+    detail, log_path = _extract_task_log_tail(ti)
+    record = {
+        "at": datetime.now().isoformat(timespec="seconds"),
+        "dag": dag_id,
+        "task": task_id,
+        "try": getattr(ti, "try_number", None),
+        "error": err,
+    }
+    if detail:
+        record["detail"] = detail
+    if log_path:
+        record["log"] = log_path
     try:
         with open(FAILURE_LOG, "a") as f:
-            f.write(json.dumps({"at": datetime.now().isoformat(timespec="seconds"), "dag": dag_id, "task": task_id,
-                                "try": getattr(ti, "try_number", None), "error": err}) + "\n")
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
     except OSError:
         pass
-    _notify(f"Airflow failed: {dag_id}.{task_id}", err or "see the Airflow log")
+    _notify(f"Airflow failed: {dag_id}.{task_id}", (detail or err or "see the Airflow log")[:200])
 
 
 def _notify(title: str, message: str) -> None:
@@ -154,13 +194,15 @@ STUDENT_PYTHON = os.getenv("STUDENT_PYTHON", os.path.expanduser("~/.venvs/vllm-m
 
 
 def student_task(task_id: str, script: str, name: str, extra_env: dict | None = None,
-                 execution_timeout: timedelta = timedelta(hours=1)) -> BashOperator:
+                 execution_timeout: timedelta = timedelta(hours=1),
+                 pool: str = "lm_gpu") -> BashOperator:
     command = f"{PYTHON} {ROOT}/tools/lm_session.py local --name {name} -- {STUDENT_PYTHON} {ROOT}/{script}"
     return BashOperator(
         task_id=task_id,
         bash_command=f"cd {ROOT} && {command}",
         env={**BASE_ENV, **(extra_env or {})},
         append_env=True,
+        pool=pool,
         execution_timeout=execution_timeout,
         on_failure_callback=notify_failure,
     )
@@ -175,11 +217,14 @@ def host_task(
     lm_workers_env: tuple = (),
     lm_ids_env: str | None = None,
     lm_second_id_env: str | None = None,
+    pool: str | None = None,
 ) -> BashOperator:
     env = {**BASE_ENV, **(extra_env or {})}
     command = f"{PYTHON} {ROOT}/{script}"
     if lm_model:
         command = lm_command(command, lm_model, lm_workers_env, lm_ids_env, lm_second_id_env)
+    resolved_pool = pool if pool is not None else ("lm_gpu" if lm_model else None)
+    kwargs = {"pool": resolved_pool} if resolved_pool else {}
     return BashOperator(
         task_id=task_id,
         bash_command=f"cd {ROOT} && {command}",
@@ -187,4 +232,5 @@ def host_task(
         append_env=True,
         execution_timeout=execution_timeout,
         on_failure_callback=notify_failure,
+        **kwargs,
     )

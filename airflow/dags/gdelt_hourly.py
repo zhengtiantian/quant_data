@@ -33,6 +33,7 @@ with DAG(
     gdelt_collect = BashOperator(
         task_id="gdelt_collect",
         on_failure_callback=notify_failure,
+        pool="lm_gpu",
         bash_command=f"cd {ROOT} && " + lm_command(
             f"{PYTHON} {ROOT}/collectors/news/gdelt/historical_collector.py", GDELT_ENV["SLM_MODEL"],
             workers_env=("SLM_MAX_CONCURRENCY/6",), ids_env="SLM_MODELS"),

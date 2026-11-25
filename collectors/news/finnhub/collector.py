@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import sys
 import time
 import requests
@@ -60,12 +61,23 @@ def classify(text):
 
 # ====== Fetch ======
 
+_TOKEN_PARAM_RE = re.compile(r"([?&]token=)[^&\s'\"]+")
+
+
+def redact_token(text: str) -> str:
+    """Strip Finnhub API token query values before logging or raising HTTP errors."""
+    return _TOKEN_PARAM_RE.sub(r"\1***", str(text))
+
+
 def fetch_finnhub():
     url = "https://finnhub.io/api/v1/news"
-    params = {"category":"general", "token": FINNHUB_API_KEY}
+    params = {"category": "general", "token": FINNHUB_API_KEY}
     print("Request:", url)
-    r = requests.get(url, params=params)
-    r.raise_for_status()
+    r = requests.get(url, params=params, timeout=20)
+    try:
+        r.raise_for_status()
+    except requests.HTTPError as exc:
+        raise requests.HTTPError(redact_token(str(exc)), response=exc.response) from None
 
     return r.json()[:LIMIT]
 
@@ -100,7 +112,10 @@ def tracked_symbols():
 def fetch_company_news(symbol, start, end):
     r = requests.get(COMPANY_NEWS_URL, params={"symbol": symbol, "from": start.isoformat(), "to": end.isoformat(),
                                                "token": FINNHUB_API_KEY}, timeout=20)
-    r.raise_for_status()
+    try:
+        r.raise_for_status()
+    except requests.HTTPError as exc:
+        raise requests.HTTPError(redact_token(str(exc)), response=exc.response) from None
     data = r.json()
     return data if isinstance(data, list) else []
 
@@ -137,7 +152,7 @@ def collect_company_news(symbols, start, end, window_days=None):
             try:
                 docs += company_news_docs(sym, name, fetch_company_news(sym, s, e))
             except Exception as exc:  # noqa: BLE001 - one symbol failing must not stop the run
-                print(f"  {sym} {s}..{e}: {type(exc).__name__}: {exc}")
+                print(f"  {sym} {s}..{e}: {type(exc).__name__}: {redact_token(str(exc))}")
             time.sleep(CALL_GAP)
             s = e + timedelta(days=1)
         print(f"PROGRESS company_news {i} {len(symbols)} {sym} docs={len(docs)}", flush=True)

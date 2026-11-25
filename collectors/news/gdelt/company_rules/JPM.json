@@ -33,8 +33,7 @@
     "JPMorgan penalty",
     "JPMorgan lawsuit",
     "JPMorgan quarter",
-    "JPMorgan results",
-    "Bregje"
+    "JPMorgan results"
   ],
   "special_rules": {
     "ambiguous": {
@@ -89,17 +88,5 @@
   "headline_names": [
     "JPMorgan",
     "JP Morgan"
-  ],
-  "auto_keywords": [
-    {
-      "term": "Bregje",
-      "as": "keyword",
-      "kind": "executive",
-      "first_seen": "20261117",
-      "week": "2026-11-21",
-      "approved": "2026-11-21T08:55:01",
-      "id": "core:JPM:bregje",
-      "history": "first_seen"
-    }
   ]
 }

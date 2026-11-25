@@ -6,27 +6,30 @@ EDGAR, its risk factors (Item 1A) against the same form a year earlier, and the 
 (research/models/filing_changes.py -> /Volumes/Data4T/filing_changes/latest.json, read by quant_ai).
 Only new filings are downloaded.
 
-Schedule: 22:45 UTC = 17:45 New York (18:45 while New York is on daylight time), after the SEC's
-17:30 cut-off for same-day acceptance.
+Schedule (America/New_York, DST-aware): 17:45 New York, after the SEC's 17:30 cut-off for same-day acceptance.
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
+import pendulum
 from airflow import DAG
 from airflow.operators.bash import BashOperator
 
 from _host_common import ROOT, PYTHON, BASE_ENV, notify_failure
 
+NY_START = pendulum.datetime(2024, 1, 1, tz="America/New_York")
+
 with DAG(
     dag_id="filing_changes",
     default_args={"owner": "quant", "retries": 1, "retry_delay": timedelta(minutes=20)},
-    description="Weekdays 22:45 UTC: latest 10-K / 10-Q risk factors against a year earlier (Q.17.5 flag)",
-    schedule="45 22 * * 1-5",
-    start_date=datetime(2024, 1, 1),
+    description="Weekdays 17:45 America/New_York: latest 10-K / 10-Q risk factors against a year earlier (Q.17.5 flag)",
+    schedule="45 17 * * 1-5",
+    start_date=NY_START,
     catchup=False,
     max_active_runs=1,
+    is_paused_upon_creation=False,
     tags=["quant", "sec", "filings"],
 ) as dag:
     BashOperator(

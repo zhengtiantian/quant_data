@@ -31,7 +31,6 @@
         "GitHub",
         "DirectX",
         "M365",
-        "CEO Nadella",
         "MAI Code 2"
     ],
     "special_rules": {
@@ -65,16 +64,6 @@
         "Xbox"
     ],
     "auto_keywords": [
-        {
-            "term": "CEO Nadella",
-            "as": "keyword",
-            "kind": "executive",
-            "first_seen": "20261119",
-            "week": "2026-11-21",
-            "approved": "2026-11-21T08:55:01",
-            "id": "core:MSFT:ceo nadella",
-            "history": "first_seen"
-        },
         {
             "term": "M365",
             "as": "keyword",

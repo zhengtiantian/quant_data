@@ -59,6 +59,7 @@ NEWS_DEDUPE_SYNDICATION = os.getenv("NEWS_DEDUPE_SYNDICATION", "true").lower() =
 
 FEATURE_REBUILD_ALL = os.getenv("FEATURE_REBUILD_ALL", "false").lower() == "true"
 FEATURE_LOOKBACK_DAYS = int(os.getenv("FEATURE_LOOKBACK_DAYS", "180"))
+FEATURE_LABEL_SOURCE = os.getenv("FEATURE_LABEL_SOURCE", "auto").lower()
 FEATURE_START_DATE = os.getenv("FEATURE_START_DATE")
 FEATURE_END_DATE = os.getenv("FEATURE_END_DATE")
 MIN_VALID_NEWS_DATE = pd.Timestamp(os.getenv("FEATURE_MIN_VALID_DATE", "1990-01-01"))
@@ -849,19 +850,46 @@ def load_llm_sentiment_frame() -> pd.DataFrame:
     client = create_client()
     col = client[DB_NAME][LLM_COLLECTION]
 
-    cursor = col.find(
-        {"llm_sentiment_final": {"$exists": True}, **_UNIVERSE_FILTER},
-        {
-            "_id": 0,
-            "symbol": 1,
-            "date": 1,
-            "title": 1,
-            "llm_sentiment_final": 1,
-            "llm_signal_strength_a": 1,
-            "llm_event_type_a": 1,
-            "llm_disagreement": 1,
-        },
-    )
+    if FEATURE_LABEL_SOURCE == "gd1":
+        cursor = col.find(
+            {"student_gd1.sentiment": {"$exists": True, "$ne": None}, **_UNIVERSE_FILTER},
+            {"_id": 0, "symbol": 1, "date": 1, "title": 1, "student_gd1": 1},
+        )
+    elif FEATURE_LABEL_SOURCE == "auto":
+        cursor = col.find(
+            {
+                "$or": [
+                    {"student_gd1.sentiment": {"$exists": True, "$ne": None}},
+                    {"llm_sentiment_final": {"$exists": True}},
+                ],
+                **_UNIVERSE_FILTER,
+            },
+            {
+                "_id": 0,
+                "symbol": 1,
+                "date": 1,
+                "title": 1,
+                "student_gd1": 1,
+                "llm_sentiment_final": 1,
+                "llm_signal_strength_a": 1,
+                "llm_event_type_a": 1,
+                "llm_disagreement": 1,
+            },
+        )
+    else:
+        cursor = col.find(
+            {"llm_sentiment_final": {"$exists": True}, **_UNIVERSE_FILTER},
+            {
+                "_id": 0,
+                "symbol": 1,
+                "date": 1,
+                "title": 1,
+                "llm_sentiment_final": 1,
+                "llm_signal_strength_a": 1,
+                "llm_event_type_a": 1,
+                "llm_disagreement": 1,
+            },
+        )
 
     rows = []
     for doc in cursor:
@@ -873,15 +901,29 @@ def load_llm_sentiment_frame() -> pd.DataFrame:
             continue
         if end_date is not None and date_ts > end_date:
             continue
-        rows.append({
-            "symbol": doc.get("symbol"),
-            "date": date_ts,
-            "title": doc.get("title") or "",
-            "sentiment": float(doc.get("llm_sentiment_final", 0.0)),
-            "strength": doc.get("llm_signal_strength_a", "low"),
-            "event_type": doc.get("llm_event_type_a", "other"),
-            "disagreement": float(doc.get("llm_disagreement", 0.0)),
-        })
+        g = doc.get("student_gd1") or {}
+        if FEATURE_LABEL_SOURCE == "gd1" or (
+            FEATURE_LABEL_SOURCE == "auto" and g.get("sentiment") is not None
+        ):
+            rows.append({
+                "symbol": doc.get("symbol"),
+                "date": date_ts,
+                "title": doc.get("title") or "",
+                "sentiment": float(g.get("sentiment") or 0.0),
+                "strength": g.get("signal_strength") or "low",
+                "event_type": g.get("event_type") or "other",
+                "disagreement": 0.0,
+            })
+        else:
+            rows.append({
+                "symbol": doc.get("symbol"),
+                "date": date_ts,
+                "title": doc.get("title") or "",
+                "sentiment": float(doc.get("llm_sentiment_final", 0.0)),
+                "strength": doc.get("llm_signal_strength_a", "low"),
+                "event_type": doc.get("llm_event_type_a", "other"),
+                "disagreement": float(doc.get("llm_disagreement", 0.0)),
+            })
 
     if not rows:
         return pd.DataFrame(

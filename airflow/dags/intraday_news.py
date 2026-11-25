@@ -15,7 +15,8 @@ from _host_common import host_task
 
 default_args = {
     "owner": "quant",
-    "retries": 0,
+    "retries": 1,
+    "retry_delay": timedelta(minutes=2),
 }
 
 with DAG(

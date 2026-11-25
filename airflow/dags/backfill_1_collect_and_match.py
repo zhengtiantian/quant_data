@@ -53,6 +53,7 @@ with DAG(
     gdelt_collect = BashOperator(
         task_id="gdelt_collect",
         on_failure_callback=notify_failure,
+        pool="lm_gpu",
         # The SLM filter runs in each of GDELT_ENV's BATCH_WORKERS=6 processes, each with its own
         # SLM_MAX_CONCURRENCY limit, hence the /6.
         bash_command=f"cd {ROOT} && " + lm_command(

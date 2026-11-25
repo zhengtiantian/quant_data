@@ -26,7 +26,7 @@ QUANT_AI_PYTHON = "/Users/xiz/Quant_trade/quant_ai/.venv/bin/python"
 
 with DAG(
     dag_id="news_linkage",
-    default_args={"owner": "quant", "retries": 0},
+    default_args={"owner": "quant", "retries": 1, "retry_delay": timedelta(minutes=2)},
     description="Every 30 min: storylines -> triggers -> Claude (CLI) judgment, shown as a hint on holdings",
     schedule="15,45 * * * *",
     start_date=datetime(2026, 11, 15),
@@ -42,6 +42,6 @@ with DAG(
                      f"{QUANT_AI_PYTHON} live.py",
         env=BASE_ENV,
         append_env=True,
-        execution_timeout=timedelta(minutes=28),
+        execution_timeout=timedelta(minutes=25),
         on_failure_callback=notify_failure,
     )

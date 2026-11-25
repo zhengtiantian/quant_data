@@ -1,7 +1,7 @@
 """
 GDELT batch self-healing verification DAG (host-based BashOperator).
 
-Schedule: weekly, Sunday 04:00 — before quant_weekly_pipeline (06:00).
+Schedule: weekly, Sunday 05:30 UTC — staggered after backfill_1 (04:00) and before 13F (06:00).
 
 Why this exists: claim_next_batch() only reclaims 'pending'/'failed'/stuck-'running'
 batches — a batch that finished with a handful of individual file misses (transient
@@ -32,7 +32,7 @@ with DAG(
     dag_id="gdelt_batch_verify",
     default_args=default_args,
     description="Weekly: scan 'done' GDELT batches for internal gaps and reopen incomplete ones",
-    schedule="0 4 * * 0",
+    schedule="30 5 * * 0",
     start_date=datetime(2024, 1, 1),
     catchup=False,
     max_active_runs=1,

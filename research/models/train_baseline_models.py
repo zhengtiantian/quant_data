@@ -456,7 +456,7 @@ def main():
         "has_regulatory_risk_5d",
         "earnings_beat_signal",
         "earnings_miss_signal",
-        "disagreement_avg_5d",
+        # disagreement_avg_5d removed (2026-11-24): Arm B/C walk-forward CV confirmed dropping it improves 20d/60d IC, and GD1 is single-model.
         "negative_event_count_5d",
         # sector-relative features
         "full_ratio_sector_rel",

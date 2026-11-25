@@ -77,7 +77,10 @@ def counts(db, start: str, end: str) -> tuple[pd.DataFrame, pd.DataFrame]:
                              allowDiskUse=True)
         return pd.DataFrame([{"symbol": r["_id"].get("s"), "day": r["_id"]["d"], "n": r["n"]} for r in rows],
                             columns=["symbol", "day", "n"])
-    return (agg(db[m2.SOURCE_COLLECTION], {"origin": {"$ne": m2.UNIVERSE_ORIGIN}}), agg(db[m2.TARGET_COLLECTION], {}))
+    return (
+        agg(db[m2.SOURCE_COLLECTION], {"origin": {"$ne": m2.UNIVERSE_ORIGIN}}),
+        agg(db[m2.TARGET_COLLECTION], {"origin": {"$ne": m2.UNIVERSE_ORIGIN}, "company_match_v2.matched": {"$ne": False}}),
+    )
 
 
 def evaluate(collected: pd.DataFrame, kept: pd.DataFrame, asof: datetime, symbols: list) -> dict:
@@ -127,18 +130,65 @@ def _collector_names(symbols: list):
     return out
 
 
+def _collector_term_patterns(symbols: list) -> dict[str, list[tuple[str, re.Pattern]]]:
+    """{symbol: [(term, regex)]} of all active collector keywords (primary + expansion + auto keywords)."""
+    out: dict[str, list[tuple[str, re.Pattern]]] = {}
+    for sym in symbols:
+        try:
+            cfg = json.loads((CORE_RULES / f"{sym}.json").read_text())
+        except (OSError, ValueError):
+            continue
+        raw_terms = (
+            list(cfg.get("primary_keywords") or [])
+            + list(cfg.get("expansion_keywords") or [])
+            + [a.get("term") for a in cfg.get("auto_keywords") or [] if isinstance(a, dict) and a.get("as") == "keyword"]
+        )
+        seen: set[str] = set()
+        pats: list[tuple[str, re.Pattern]] = []
+        for t in raw_terms:
+            if not isinstance(t, str):
+                continue
+            cleaned = t.strip()
+            if len(cleaned) < 2 or cleaned.lower() in seen:
+                continue
+            seen.add(cleaned.lower())
+            pats.append((cleaned, re.compile(r"(?<!\w)" + re.escape(cleaned) + r"(?!\w)", re.I)))
+        if pats:
+            out[sym] = pats
+    return out
+
+
+def attribute_gate_triggers(
+    docs: list[dict],
+    patterns: list[tuple[str, re.Pattern]],
+    top_n: int = 5,
+) -> dict[str, int]:
+    """Count which collector keywords most frequently triggered gate-rejected articles."""
+    counts: Counter = Counter()
+    for d in docs:
+        text = f"{d.get('title') or ''} {d.get('content') or ''}"
+        for term, pat in patterns:
+            if pat.search(text):
+                counts[term] += 1
+    return dict(counts.most_common(top_n))
+
+
 def why_lost(db, symbols: list, start: str, end: str) -> dict:
-    """{symbol: {"why", "named_by_rule", "lost", "kept"}}: each collected-but-not-kept article of the window
-    replayed through the production checks (prefilter, direct-mention gate); the rest the model rejected.
-    named_by_rule: {rule: n} of those a rule rejected although the headline names the company as the
-    collector does."""
+    """{symbol: {"why", "named_by_rule", "gate_triggers", "lost", "kept"}}: each collected-but-not-kept
+    article of the window replayed through the production checks (prefilter, direct-mention gate);
+    the rest the model rejected."""
     import slm_company_match_v2 as m2
     kept: dict = {}
-    for r in db[m2.TARGET_COLLECTION].find({"symbol": {"$in": symbols}, "date": {"$gte": start, "$lt": end}},
-                                           {"symbol": 1, "url": 1, "title": 1, "date": 1}):
+    for r in db[m2.TARGET_COLLECTION].find(
+        {"symbol": {"$in": symbols}, "date": {"$gte": start, "$lt": end},
+         "origin": {"$ne": m2.UNIVERSE_ORIGIN}, "company_match_v2.matched": {"$ne": False}},
+        {"symbol": 1, "url": 1, "title": 1, "date": 1},
+    ):
         kept.setdefault(r["symbol"], {})[r["url"]] = r
     names = _collector_names(symbols)
-    out = {s: {"why": Counter(), "named_by_rule": Counter(), "lost": []} for s in symbols}
+    term_patterns = _collector_term_patterns(symbols)
+    gate_rejected: dict[str, list[dict]] = {s: [] for s in symbols}
+    out = {s: {"why": Counter(), "named_by_rule": Counter(), "gate_triggers": {}, "lost": []} for s in symbols}
     proj = {"symbol": 1, "url": 1, "date": 1, "title": 1, "data_quality": 1,
             "content": {"$substrCP": [{"$ifNull": ["$content", ""]}, 0, m2.CONTENT_CHARS]}}
     for d in db[m2.SOURCE_COLLECTION].aggregate([{"$match": {"symbol": {"$in": symbols}, "date": {"$gte": start, "$lt": end},
@@ -155,6 +205,7 @@ def why_lost(db, symbols: list, start: str, end: str) -> dict:
             why = f"prefilter: {pre.get('model')}"
         elif s in m2._SCAN_PATTERNS and not m2._has_direct_mention(s, title, "" if thin else content):
             why = "gate: no direct mention"
+            gate_rejected[s].append(d)
         else:
             why = "relevance model"
         o["why"][why] += 1
@@ -171,6 +222,7 @@ def why_lost(db, symbols: list, start: str, end: str) -> dict:
         for why, _n in o["why"].most_common():                # samples spread over the reasons, most frequent first
             picked += [x for x in lost if x["why"] == why][:max(2, SAMPLES // max(1, len(o["why"])))]
         o["lost"] = picked[:SAMPLES]
+        o["gate_triggers"] = attribute_gate_triggers(gate_rejected[s], term_patterns.get(s, []))
         o["why"], o["named_by_rule"] = dict(o["why"].most_common()), dict(o["named_by_rule"].most_common())
     return out
 
@@ -208,7 +260,9 @@ def run(asof: datetime, dry_run: bool = False) -> dict:
     detail = why_lost(db, sorted(core), w0, end)
     for s, r in rows.items():
         d = detail.get(s, {})
-        r["name"], r["why"], r["named_by_rule"] = core.get(s, s), d.get("why", {}), d.get("named_by_rule", {})
+        r["name"], r["why"], r["named_by_rule"], r["gate_triggers"] = (
+            core.get(s, s), d.get("why", {}), d.get("named_by_rule", {}), d.get("gate_triggers", {})
+        )
         for rule, n in r["named_by_rule"].items():
             if n >= max(RULE_MIN, RULE_SHARE * r["collected_7d"]):
                 r["flags"].append({"code": "rule_loss", "text": f"{rule} rejected {n} articles whose headline names the company"})

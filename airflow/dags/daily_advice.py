@@ -7,25 +7,27 @@ the news store, into /Volumes/Data4T/daily_advice/latest.json, which quant_ai's 
 The holdings are read from quant_ai at each run (daily_advice.held_symbols), so a stock bought or sold
 is followed from the next run; nothing about the portfolio is written here.
 
-Schedule (UTC): 13:30 = 08:30 New York before the open, 17:30 = 12:30 midday, 21:30 = 16:30 after
-the close (an hour later while New York is on daylight time).
+Schedule (America/New_York, DST-aware): 08:30 before the open, 12:30 midday, 16:30 after the close.
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
+import pendulum
 from airflow import DAG
 from airflow.operators.bash import BashOperator
 
 from _host_common import ROOT, PYTHON, BASE_ENV, notify_failure
 
+NY_START = pendulum.datetime(2024, 1, 1, tz="America/New_York")
+
 with DAG(
     dag_id="daily_advice",
     default_args={"owner": "quant", "retries": 1, "retry_delay": timedelta(minutes=10)},
-    description="Weekdays 13:30 / 17:30 / 21:30 UTC: model advice per holding for the daily action",
-    schedule="30 13,17,21 * * 1-5",
-    start_date=datetime(2024, 1, 1),
+    description="Weekdays 08:30 / 12:30 / 16:30 America/New_York: model advice per holding for the daily action",
+    schedule="30 8,12,16 * * 1-5",
+    start_date=NY_START,
     catchup=False,
     max_active_runs=1,
     tags=["quant", "advice", "model"],
