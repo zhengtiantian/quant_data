@@ -1,6 +1,7 @@
 # Minimal dependencies for pytest in CI — only what test modules actually import at module level.
 # Heavy packages (lightgbm, mlflow, newspaper3k, crowd-kit, etc.) are excluded to keep CI fast.
 pandas>=2.2.2
+pyarrow>=15.0.0      # parquet I/O (tests/test_drop_causes.py, tests/test_label_v3.py)
 numpy>=1.26.4
 numba>=0.60          # research/rl/simulator.py (tests/test_rl_simulator.py)
 scipy>=1.11          # barrier_model.dirichlet_fit (tests/test_barrier_calibration.py)
