@@ -136,3 +136,60 @@ def test_quality_score_ranks_best_highest():
     out = dsf.add_quality_score(df).set_index("symbol")
     assert out.loc["BEST", "quality_score"] > out.loc["MID", "quality_score"]
     assert out.loc["MID", "quality_score"] > out.loc["WORST", "quality_score"]
+
+
+def test_gd1_leadership_themes_and_peer_spillover_no_lookahead():
+    llm_df = pd.DataFrame([
+        {
+            "symbol": "AMD", "date": "2026-01-01", "sentiment": 0.6, "strength": "high",
+            "event_type": "product", "disagreement": 0.0,
+            "themes": ["ai_capex", "export_controls"],
+            "impacts": {"AMD": 2, "NVDA": -1, "INTC": -2},
+        },
+        {
+            "symbol": "TSM", "date": "2026-01-02", "sentiment": -0.8, "strength": "medium",
+            "event_type": "regulation", "disagreement": 0.0,
+            "themes": ["export_controls"],
+            "impacts": {"NVDA": -2},
+        },
+        {
+            "symbol": "NVDA", "date": "2026-01-03", "sentiment": -0.7, "strength": "high",
+            "event_type": "leadership", "disagreement": 0.0,
+            "themes": ["ai_capex"],
+            "impacts": {},
+        },
+        {
+            "symbol": "AMD", "date": "2026-01-04", "sentiment": 0.9, "strength": "high",
+            "event_type": "product", "disagreement": 0.0,
+            "themes": ["ai_capex"],
+            "impacts": {"NVDA": 2},
+        },
+    ])
+    agg = dsf.aggregate_llm_sentiment_features(llm_df)
+    nvda_agg = agg[agg["symbol"] == "NVDA"].iloc[0]
+    assert nvda_agg["has_leadership_risk_5d"] == 1
+    assert nvda_agg["theme_count_5d"] == pytest.approx(1.0)
+    assert nvda_agg["theme_ai_tech_sent_5d"] == pytest.approx(-0.7)
+    assert pd.isna(nvda_agg["theme_macro_pressure_5d"])
+
+    amd_d4 = agg[(agg["symbol"] == "AMD") & (agg["date"] == "2026-01-04")].iloc[0]
+    assert amd_d4["theme_count_5d"] == pytest.approx(2.0)
+
+    # Feature table includes a date (2026-01-02) where NVDA has zero own articles,
+    # and a date (2026-01-01) before 2026-01-02/04 articles exist (verifies zero look-ahead).
+    feature_df = pd.DataFrame([
+        {"symbol": "NVDA", "date": "2026-01-01"},
+        {"symbol": "NVDA", "date": "2026-01-02"},
+        {"symbol": "NVDA", "date": "2026-01-03"},
+    ])
+    sp = dsf.attach_peer_spillover_features(feature_df, llm_df).set_index("date")
+    # 2026-01-01: AMD impacts NVDA=-1 (-0.5), weight=1.0
+    assert sp.loc["2026-01-01", "peer_spillover_3d"] == pytest.approx(-0.5)
+    assert sp.loc["2026-01-01", "peer_spillover_count_5d"] == pytest.approx(1.0)
+    assert sp.loc["2026-01-01", "peer_spillover_neg_5d"] == pytest.approx(1.0)
+    # 2026-01-02 (no NVDA own article): (-0.5*1.0 + -1.0*0.6) / 1.6 = -1.1 / 1.6 = -0.6875
+    assert sp.loc["2026-01-02", "peer_spillover_3d"] == pytest.approx(-1.1 / 1.6)
+    assert sp.loc["2026-01-02", "peer_spillover_count_5d"] == pytest.approx(2.0)
+    # 2026-01-03: ignores future 2026-01-04 (+2) spillover
+    assert sp.loc["2026-01-03", "peer_spillover_5d"] == pytest.approx(-1.1 / 1.6)
+    assert sp.loc["2026-01-03", "peer_spillover_count_5d"] == pytest.approx(2.0)

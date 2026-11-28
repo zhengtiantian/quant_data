@@ -29,7 +29,8 @@
         "Supercharger",
         "Model Y",
         "Cybercab",
-        "Full Self-Driving"
+        "Full Self-Driving",
+        "Reality View"
     ],
     "special_rules": {
         "ambiguous": {
@@ -80,6 +81,16 @@
             "week": "2026-11-04",
             "approved": "2026-11-19T17:55:01",
             "id": "core:TSLA:full self-driving",
+            "history": "first_seen"
+        },
+        {
+            "term": "Reality View",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261122",
+            "week": "2026-11-28",
+            "approved": "2026-11-28T08:55:01",
+            "id": "core:TSLA:reality view",
             "history": "first_seen"
         }
     ]

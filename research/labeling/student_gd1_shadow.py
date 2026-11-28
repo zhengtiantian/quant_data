@@ -10,7 +10,8 @@ relevant is the student's answer unless the key-person rule (key_people.py) over
 student_relevant keeps the student's own answer and rel_rule says what matched.
 Every article in the window gets both answers (labels too where the student says not relevant), so
 the trial can be compared with production: kept in news_articles_company_matched_v2 or moved to
-_rejected, and the A/B labels there. Nothing reads student_gd1 yet; features and retrieval are unchanged.
+_rejected, and the A/B labels there. Now manual-only for auditing production-rejected rows
+(since 2026-11-24, student_enrich_articles.py mirrors student_gd1 onto news_articles for matched rows in production).
 The raw student verdict only: production's prefilter and direct-mention gate are not applied here.
 
 Resumable: rows that already have student_gd1 are skipped. An unparsed answer stores None for that part.

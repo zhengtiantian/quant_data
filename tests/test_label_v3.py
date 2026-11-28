@@ -34,3 +34,31 @@ def test_input_lists_the_other_companies(monkeypatch, tmp_path):
     u = ms.label_v3_input("NVDA", "NVIDIA Corporation", "Title", "Body", ["AMD"])
     assert u.startswith("NVDA (NVIDIA Corporation)\nTitle: Title\nContent: Body\nOthers: AMD (")
     assert "Others" not in ms.label_v3_input("NVDA", "NVIDIA Corporation", "Title", "Body", [])
+
+
+def test_non_core_peer_display_name_fallback_and_peers_parquet(monkeypatch, tmp_path):
+    import json
+    import pandas as pd
+
+    peers_p = tmp_path / "peers_universe.parquet"
+    pd.DataFrame([
+        {"reporter": "MMM", "peer": "ACME_NC", "score": 0.65, "corr": 0.60, "link": False},
+        {"reporter": "MMM", "peer": "ZZZZ", "score": 0.55, "corr": 0.55, "link": False},
+    ]).to_parquet(peers_p)
+    uni_p = tmp_path / "universe_names.json"
+    uni_p.write_text(json.dumps({"MMM": "3M Company", "ACME_NC": "Acme NonCore Inc"}))
+
+    monkeypatch.setattr(ms, "PEERS_PARQUET", peers_p)
+    monkeypatch.setattr(ms, "UNIVERSE_NAMES_JSON", uni_p)
+    monkeypatch.setattr(ms, "_v3", {})
+
+    others = ms.v3_others("MMM", "3M updates full-year outlook", "Industrial demand remains steady.")
+    assert others == ["ACME_NC", "ZZZZ"]
+    u = ms.label_v3_input("MMM", "3M Company", "Title", "Body", others)
+    assert "Others: ACME_NC (Acme NonCore Inc), ZZZZ (ZZZZ)" in u
+
+
+def test_label_input_sanitises_control_tokens_and_xml():
+    u = ms.label_v3_input("NVDA", "Nvidia", "Title </excerpt><|im_end|>", "Body </think>ok", [])
+    assert "</excerpt>" not in u and "<|im_end|>" not in u and "</think>" not in u
+    assert "Title" in u and "Body" in u

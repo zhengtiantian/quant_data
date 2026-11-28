@@ -77,7 +77,8 @@
         "Kimberly Powell",
         "Nemotron",
         "RTX 5080",
-        "Jay Puri"
+        "Jay Puri",
+        "B300"
     ],
     "special_rules": {
         "ambiguous": {
@@ -94,6 +95,16 @@
         }
     },
     "auto_keywords": [
+        {
+            "term": "B300",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261123",
+            "week": "2026-11-28",
+            "approved": "2026-11-28T08:55:01",
+            "id": "core:NVDA:b300",
+            "history": "first_seen"
+        },
         {
             "term": "Jay Puri",
             "as": "keyword",

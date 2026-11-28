@@ -4,7 +4,9 @@
  "primary_keywords": [
   "Coca-Cola"
  ],
- "expansion_keywords": [],
+ "expansion_keywords": [
+  "David Elkins"
+ ],
  "tightened": "2026-11-03",
  "weak_names_not_counted": [
   "Coke"
@@ -21,5 +23,17 @@
   "Smartwater",
   "Coca-Cola HBC"
  ],
- "special_rules": {}
+ "special_rules": {},
+ "auto_keywords": [
+  {
+   "term": "David Elkins",
+   "as": "keyword",
+   "kind": "executive",
+   "first_seen": "20261124",
+   "week": "2026-11-28",
+   "approved": "2026-11-28T08:55:01",
+   "id": "universe:KO:david elkins",
+   "history": "first_seen"
+  }
+ ]
 }

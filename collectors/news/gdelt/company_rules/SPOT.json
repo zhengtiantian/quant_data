@@ -24,7 +24,8 @@
     "Spotify stock",
     "Spotify acquisition",
     "Spotify quarter",
-    "Spotify results"
+    "Spotify results",
+    "Billion-Stream Club"
   ],
   "special_rules": {
     "ambiguous": {
@@ -60,5 +61,17 @@
         "NYSE:SPOT"
       ]
     }
-  }
+  },
+  "auto_keywords": [
+    {
+      "term": "Billion-Stream Club",
+      "as": "keyword",
+      "kind": "brand",
+      "first_seen": "20261122",
+      "week": "2026-11-28",
+      "approved": "2026-11-28T08:55:01",
+      "id": "core:SPOT:billion-stream club",
+      "history": "first_seen"
+    }
+  ]
 }

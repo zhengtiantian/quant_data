@@ -74,6 +74,90 @@ def build():
     return out
 
 
+def build_universe():
+    """Build peer graph across the full stock_universe (MongoDB 1d prices + parquet fallback).
+
+    Writes OUT / 'peers_universe.parquet' (leaving peers.parquet intact for RL artifacts) and
+    research/labeling/universe_names.json for offline student prompt rendering.
+    """
+    import json
+    import os
+    from datetime import datetime, timedelta, timezone
+    from pymongo import MongoClient
+
+    uri = os.getenv("LOCAL_MONGO_URI") or os.getenv("MONGO_URI") or "mongodb://root:root@127.0.0.1:37018/?authSource=admin"
+    db = MongoClient(uri, serverSelectionTimeoutMS=5000)["quant_data"]
+
+    uni_docs = list(db["stock_universe"].find({}, {"_id": 0, "symbol": 1, "name": 1, "sector": 1}))
+    names = {d["symbol"]: str(d.get("name") or d["symbol"]) for d in uni_docs if d.get("symbol")}
+    uni_names_path = Path(__file__).resolve().parents[1] / "labeling" / "universe_names.json"
+    uni_names_path.write_text(json.dumps(dict(sorted(names.items())), indent=2, ensure_ascii=False) + "\n")
+
+    uni = pd.Series({d["symbol"]: d.get("sector") for d in uni_docs if d.get("symbol")})
+    lo_iso = (datetime.now(timezone.utc) - timedelta(days=900)).strftime("%Y-%m-%d")
+    syms = sorted(names)
+    cursor = db["stock_prices_history"].find(
+        {"interval": "1d", "symbol": {"$in": syms}, "timestamp": {"$gte": lo_iso}},
+        {"_id": 0, "symbol": 1, "timestamp": 1, "close": 1},
+    )
+    px_rows = []
+    for doc in cursor:
+        c = doc.get("close")
+        ts = doc.get("timestamp")
+        if c in (None, 0) or not ts:
+            continue
+        px_rows.append((str(ts)[:10], doc["symbol"], float(c)))
+    px = pd.DataFrame(px_rows, columns=["date", "symbol", "close"])
+    wide = px.pivot_table(index="date", columns="symbol", values="close", aggfunc="last")
+    wide.index = pd.to_datetime(wide.index)
+    wide = wide.sort_index()
+
+    # Supplement any parquet-only symbols (e.g. SKHY) if daily parquets exist
+    if ep.D.exists():
+        for p in sorted(ep.D.glob("*.daily.parquet")):
+            sym = p.name.split(".")[0]
+            if sym == "SPY" or sym in wide.columns:
+                continue
+            d = pd.read_parquet(p)
+            idx = d.index.tz_convert("America/New_York").normalize().tz_localize(None) if d.index.tz is not None else d.index
+            wide[sym] = pd.Series(d["Close"].values, index=idx).groupby(level=0).last()
+
+    r = np.log(wide).diff()
+    r = r.sub(r.mean(axis=1), axis=0).iloc[-LOOKBACK:]
+    corr = r.corr(min_periods=120)
+
+    rows = []
+    for rep in sorted(set(corr.index) | set(LINKS)):
+        if rep in corr.index:
+            c = corr[rep].drop(rep, errors="ignore").dropna()
+            rep_sec = uni.get(rep)
+            same_sec = (
+                (uni.reindex(c.index).values == rep_sec)
+                if (isinstance(rep_sec, str) and rep_sec and rep_sec != "Unknown")
+                else np.zeros(len(c), dtype=bool)
+            )
+            score = c + np.where(same_sec, SECTOR_BONUS, 0.0)
+            top = list(score.sort_values(ascending=False).head(TOP).index)
+        else:
+            c, score, top = pd.Series(dtype=float), pd.Series(dtype=float), []
+        link = set(LINKS.get(rep, []))
+        extras = [x for x in LINKS.get(rep, []) if x in corr.index or x == "SKHY"]
+        for p in list(dict.fromkeys(top + extras)):
+            rows.append({
+                "reporter": rep,
+                "peer": p,
+                "score": float(score.get(p, np.nan)),
+                "corr": float(c.get(p, np.nan)),
+                "link": p in link,
+            })
+
+    out = pd.DataFrame(rows)
+    OUT.mkdir(parents=True, exist_ok=True)
+    out.to_parquet(OUT / "peers_universe.parquet")
+    print(f"DONE peers_universe: {len(out)} pairs for {out['reporter'].nunique()} reporters, {out['peer'].nunique()} peers", flush=True)
+    return out
+
+
 def build_pit():
     r = returns()
     uni = pd.read_parquet(OUT / "daily_store.parquet")[["symbol", "sector"]].drop_duplicates("symbol").set_index("symbol")["sector"]
@@ -191,7 +275,7 @@ def fetch_peer_windows():
 
 
 if __name__ == "__main__" and len(sys.argv) > 1:
-    {"pit": build_pit, "fetch": fetch_peer_windows}[sys.argv[1]]()
+    {"pit": build_pit, "fetch": fetch_peer_windows, "universe": build_universe}[sys.argv[1]]()
 elif __name__ == "__main__":
     pe = build()
     held = ["INTC", "SKHY", "STX", "TSM", "GOOGL"]

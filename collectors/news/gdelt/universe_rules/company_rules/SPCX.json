@@ -4,7 +4,9 @@
  "primary_keywords": [
   "SpaceX"
  ],
- "expansion_keywords": [],
+ "expansion_keywords": [
+  "Starmind"
+ ],
  "tightened": "2026-11-03",
  "weak_names_not_counted": [],
  "dropped_expansion": [
@@ -17,5 +19,17 @@
   "Starbase",
   "Dragon"
  ],
- "special_rules": {}
+ "special_rules": {},
+ "auto_keywords": [
+  {
+   "term": "Starmind",
+   "as": "keyword",
+   "kind": "product",
+   "first_seen": "20261125",
+   "week": "2026-11-28",
+   "approved": "2026-11-28T08:55:01",
+   "id": "universe:SPCX:starmind",
+   "history": "first_seen"
+  }
+ ]
 }

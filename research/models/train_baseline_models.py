@@ -458,6 +458,12 @@ def main():
         "earnings_miss_signal",
         # disagreement_avg_5d removed (2026-11-24): Arm B/C walk-forward CV confirmed dropping it improves 20d/60d IC, and GD1 is single-model.
         "negative_event_count_5d",
+        # GD1 v3 themes (F06, 2026-11-25): 2018+ ablation (n=380,350 / 371,220) improved every model & horizon:
+        # 20d Ensemble 0.0166->0.0194, Ranker 0.0149->0.0161; 60d Ensemble 0.0379->0.0409 (+10.01%), Ranker 0.0376->0.0416.
+        # Held out: peer_spillover_* (hurt 20d/60d Ensemble 0.0161/0.0369) and has_leadership_risk_5d (Arm 5 20d Ranker 0.0146 < Arm 3 0.0161).
+        "theme_count_5d",
+        "theme_macro_pressure_5d",
+        "theme_ai_tech_sent_5d",
         # sector-relative features
         "full_ratio_sector_rel",
         "quality_score_sector_rel",

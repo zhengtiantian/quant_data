@@ -21,7 +21,11 @@
         "Password sharing crackdown",
         "TUDUM",
         "Content spend",
-        "Overseas expansion"
+        "Overseas expansion",
+        "Bachay Hain Sang",
+        "Hain Sang Samait",
+        "Jo Bachay Hain",
+        "Sang Samait Lo"
     ],
     "special_rules": {
         "ambiguous": {
@@ -39,5 +43,47 @@
         "Netflix",
         "Streaming"
     ],
-    "company_name": "Netflix"
+    "company_name": "Netflix",
+    "auto_keywords": [
+        {
+            "term": "Bachay Hain Sang",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261123",
+            "week": "2026-11-28",
+            "approved": "2026-11-28T08:55:01",
+            "id": "core:NFLX:bachay hain sang",
+            "history": "first_seen"
+        },
+        {
+            "term": "Hain Sang Samait",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261123",
+            "week": "2026-11-28",
+            "approved": "2026-11-28T08:55:01",
+            "id": "core:NFLX:hain sang samait",
+            "history": "first_seen"
+        },
+        {
+            "term": "Jo Bachay Hain",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261123",
+            "week": "2026-11-28",
+            "approved": "2026-11-28T08:55:01",
+            "id": "core:NFLX:jo bachay hain",
+            "history": "first_seen"
+        },
+        {
+            "term": "Sang Samait Lo",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261123",
+            "week": "2026-11-28",
+            "approved": "2026-11-28T08:55:01",
+            "id": "core:NFLX:sang samait lo",
+            "history": "first_seen"
+        }
+    ]
 }

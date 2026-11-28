@@ -428,9 +428,11 @@ REQUIRE_DIRECT_MENTION = os.getenv("V2_REQUIRE_DIRECT_MENTION", "1") == "1"
 
 
 def process_doc(doc: dict[str, Any]) -> dict[str, Any]:
+    from research.injection_guard_bridge import sanitise
+
     symbol = (doc.get("symbol") or "").strip().upper()
-    title = (doc.get("title") or "").strip()
-    content = (doc.get("content") or "")[:CONTENT_CHARS]
+    title, _ = sanitise((doc.get("title") or "").strip())
+    content, _ = sanitise((doc.get("content") or "")[:CONTENT_CHARS])
     # Use collector-stamped data_quality when available, fall back to heuristic
     thin_body = doc.get("data_quality") == "title_only" or _is_thin_body(content)
 

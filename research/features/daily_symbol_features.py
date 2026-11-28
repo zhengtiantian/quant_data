@@ -842,7 +842,21 @@ def attach_earnings_event_features(
 
 
 _STRENGTH_WEIGHT = {"high": 1.0, "medium": 0.6, "low": 0.3}
-_EVENT_TYPES = ["earnings", "product", "MA", "regulation", "macro", "competition", "other"]
+_EVENT_TYPES = ["earnings", "product", "MA", "regulation", "macro", "competition", "leadership", "other"]
+_MACRO_POLICY_THEMES = frozenset({
+    "rates_inflation", "tariffs_trade", "export_controls", "geopolitics_war",
+    "elections_policy", "energy_oil", "antitrust", "health_policy",
+})
+_TECH_CYCLE_THEMES = frozenset({
+    "ai_capex", "ai_policy", "memory_cycle", "supply_chain",
+    "consumer_demand", "crypto",
+})
+PEER_SPILLOVER_COLS = [
+    "peer_spillover_3d",
+    "peer_spillover_5d",
+    "peer_spillover_count_5d",
+    "peer_spillover_neg_5d",
+]
 
 
 def load_llm_sentiment_frame() -> pd.DataFrame:
@@ -853,7 +867,7 @@ def load_llm_sentiment_frame() -> pd.DataFrame:
     if FEATURE_LABEL_SOURCE == "gd1":
         cursor = col.find(
             {"student_gd1.sentiment": {"$exists": True, "$ne": None}, **_UNIVERSE_FILTER},
-            {"_id": 0, "symbol": 1, "date": 1, "title": 1, "student_gd1": 1},
+            {"_id": 0, "symbol": 1, "date": 1, "title": 1, "student_gd1": 1, "llm_themes": 1, "llm_impacts": 1},
         )
     elif FEATURE_LABEL_SOURCE == "auto":
         cursor = col.find(
@@ -874,6 +888,8 @@ def load_llm_sentiment_frame() -> pd.DataFrame:
                 "llm_signal_strength_a": 1,
                 "llm_event_type_a": 1,
                 "llm_disagreement": 1,
+                "llm_themes": 1,
+                "llm_impacts": 1,
             },
         )
     else:
@@ -888,6 +904,8 @@ def load_llm_sentiment_frame() -> pd.DataFrame:
                 "llm_signal_strength_a": 1,
                 "llm_event_type_a": 1,
                 "llm_disagreement": 1,
+                "llm_themes": 1,
+                "llm_impacts": 1,
             },
         )
 
@@ -905,6 +923,10 @@ def load_llm_sentiment_frame() -> pd.DataFrame:
         if FEATURE_LABEL_SOURCE == "gd1" or (
             FEATURE_LABEL_SOURCE == "auto" and g.get("sentiment") is not None
         ):
+            themes = list(g.get("themes") or doc.get("llm_themes") or [])
+            impacts = g.get("impacts") if isinstance(g.get("impacts"), dict) else (
+                doc.get("llm_impacts") if isinstance(doc.get("llm_impacts"), dict) else {}
+            )
             rows.append({
                 "symbol": doc.get("symbol"),
                 "date": date_ts,
@@ -913,8 +935,12 @@ def load_llm_sentiment_frame() -> pd.DataFrame:
                 "strength": g.get("signal_strength") or "low",
                 "event_type": g.get("event_type") or "other",
                 "disagreement": 0.0,
+                "themes": themes,
+                "impacts": impacts,
             })
         else:
+            themes = list(doc.get("llm_themes") or [])
+            impacts = doc.get("llm_impacts") if isinstance(doc.get("llm_impacts"), dict) else {}
             rows.append({
                 "symbol": doc.get("symbol"),
                 "date": date_ts,
@@ -923,12 +949,14 @@ def load_llm_sentiment_frame() -> pd.DataFrame:
                 "strength": doc.get("llm_signal_strength_a", "low"),
                 "event_type": doc.get("llm_event_type_a", "other"),
                 "disagreement": float(doc.get("llm_disagreement", 0.0)),
+                "themes": themes,
+                "impacts": impacts,
             })
 
     if not rows:
         return pd.DataFrame(
             columns=["symbol", "date", "title", "sentiment", "strength",
-                     "event_type", "disagreement"]
+                     "event_type", "disagreement", "themes", "impacts"]
         )
     return _dedupe_syndication(pd.DataFrame(rows), "llm_sentiment")
 
@@ -939,6 +967,25 @@ def aggregate_llm_sentiment_features(llm_df: pd.DataFrame) -> pd.DataFrame:
 
     llm_df = llm_df.copy()
     llm_df["weight"] = llm_df["strength"].map(_STRENGTH_WEIGHT).fillna(0.3)
+
+    if "themes" in llm_df.columns:
+        themes_seq = [list(t) if isinstance(t, (list, tuple, set)) else [] for t in llm_df["themes"]]
+    else:
+        themes_seq = [[] for _ in range(len(llm_df))]
+
+    has_macro = [1.0 if (ts and any(t in _MACRO_POLICY_THEMES for t in ts)) else 0.0 for ts in themes_seq]
+    has_tech = [1.0 if (ts and any(t in _TECH_CYCLE_THEMES for t in ts)) else 0.0 for ts in themes_seq]
+    w_arr = llm_df["weight"].to_numpy(dtype=float)
+    s_arr = llm_df["sentiment"].to_numpy(dtype=float)
+    llm_df["_macro_w"] = w_arr * has_macro
+    llm_df["_macro_wsum"] = llm_df["_macro_w"] * s_arr
+    llm_df["_tech_w"] = w_arr * has_tech
+    llm_df["_tech_wsum"] = llm_df["_tech_w"] * s_arr
+
+    day_theme_sets: dict[tuple, set[str]] = {}
+    for sym, dt, ts in zip(llm_df["symbol"], llm_df["date"], themes_seq):
+        if ts:
+            day_theme_sets.setdefault((sym, dt), set()).update(t for t in ts if t)
 
     def _weighted_mean(grp: pd.DataFrame) -> float:
         w = grp["weight"]
@@ -958,11 +1005,16 @@ def aggregate_llm_sentiment_features(llm_df: pd.DataFrame) -> pd.DataFrame:
             "high_signal_n":   int((grp["strength"] == "high").sum()),
             "has_earnings":    int((ev == "earnings").any()),
             "has_regulation":  int((ev == "regulation").any()),
+            "has_leadership":  int((ev == "leadership").any()),
             "has_ma":          int((ev == "MA").any()),
             "disagreement_mean": float(grp["disagreement"].mean()),
             "earnings_beat_n": int(((ev == "earnings") & (sent > 0.2)).sum()),
             "earnings_miss_n": int(((ev == "earnings") & (sent < -0.2)).sum()),
             "negative_n":      int((sent < -0.1).sum()),
+            "macro_wsum":      float(grp["_macro_wsum"].sum()),
+            "macro_w":         float(grp["_macro_w"].sum()),
+            "tech_wsum":       float(grp["_tech_wsum"].sum()),
+            "tech_w":          float(grp["_tech_w"].sum()),
         })
 
     daily = pd.DataFrame(daily_rows).sort_values(["symbol", "date"])
@@ -976,10 +1028,37 @@ def aggregate_llm_sentiment_features(llm_df: pd.DataFrame) -> pd.DataFrame:
         g["sentiment_shift_5d"]     = s - s.shift(5)
         g["high_signal_count_3d"]   = g["high_signal_n"].rolling(3, min_periods=1).sum()
         g["has_regulatory_risk_5d"] = g["has_regulation"].rolling(5, min_periods=1).max()
+        g["has_leadership_risk_5d"] = g["has_leadership"].rolling(5, min_periods=1).max()
         g["earnings_beat_signal"]   = (g["earnings_beat_n"] > 0).astype(int).rolling(5, min_periods=1).max()
         g["earnings_miss_signal"]   = (g["earnings_miss_n"] > 0).astype(int).rolling(5, min_periods=1).max()
         g["disagreement_avg_5d"]    = g["disagreement_mean"].rolling(5, min_periods=1).mean()
         g["negative_event_count_5d"]= g["negative_n"].rolling(5, min_periods=1).sum()
+
+        # Calendar-window ("5D") GD1 theme rollups (safe against irregular article spacing)
+        dt_idx = pd.to_datetime(g["date"])
+        g_dt = g.set_index(dt_idx)
+        m_ws5 = g_dt["macro_wsum"].rolling("5D").sum().to_numpy(dtype=float)
+        m_w5 = g_dt["macro_w"].rolling("5D").sum().to_numpy(dtype=float)
+        t_ws5 = g_dt["tech_wsum"].rolling("5D").sum().to_numpy(dtype=float)
+        t_w5 = g_dt["tech_w"].rolling("5D").sum().to_numpy(dtype=float)
+
+        g["theme_macro_pressure_5d"] = [float(ws / w) if w > 0 else float("nan") for ws, w in zip(m_ws5, m_w5)]
+        g["theme_ai_tech_sent_5d"] = [float(ws / w) if w > 0 else float("nan") for ws, w in zip(t_ws5, t_w5)]
+
+        sym = g["symbol"].iloc[0]
+        raw_dates = g["date"].tolist()
+        dt_ns = dt_idx.to_numpy()
+        five_days = pd.Timedelta(days=5).to_timedelta64()
+        counts = []
+        win_start = 0
+        for i, d_i in enumerate(dt_ns):
+            while dt_ns[win_start] <= d_i - five_days:
+                win_start += 1
+            seen_themes: set[str] = set()
+            for j in range(win_start, i + 1):
+                seen_themes.update(day_theme_sets.get((sym, raw_dates[j]), ()))
+            counts.append(float(len(seen_themes)))
+        g["theme_count_5d"] = counts
         return g
 
     # Iterate groups (not .apply()) so 'symbol' survives under pandas 3.0.
@@ -993,9 +1072,10 @@ def attach_llm_sentiment_features(
 ) -> pd.DataFrame:
     _LLM_COLS = [
         "avg_sentiment_3d", "avg_sentiment_5d", "sentiment_shift_5d",
-        "high_signal_count_3d", "has_regulatory_risk_5d",
+        "high_signal_count_3d", "has_regulatory_risk_5d", "has_leadership_risk_5d",
         "earnings_beat_signal", "earnings_miss_signal",
         "disagreement_avg_5d", "negative_event_count_5d",
+        "theme_count_5d", "theme_macro_pressure_5d", "theme_ai_tech_sent_5d",
     ]
     if llm_features.empty or feature_df.empty:
         for col in _LLM_COLS:
@@ -1005,6 +1085,94 @@ def attach_llm_sentiment_features(
     llm_slim = llm_features[["symbol", "date"] + _LLM_COLS]
     merged = feature_df.merge(llm_slim, on=["symbol", "date"], how="left")
     return merged
+
+
+def aggregate_peer_spillover_features(llm_df: pd.DataFrame) -> pd.DataFrame:
+    """Aggregate incoming cross-company impacts from GD1 v3 into daily target-symbol buckets."""
+    cols = ["symbol", "date", "spill_wsum", "spill_w", "spill_n", "spill_neg_n"]
+    if llm_df.empty or "impacts" not in llm_df.columns:
+        return pd.DataFrame(columns=cols)
+
+    buckets: dict[tuple[str, pd.Timestamp], list[float]] = {}
+    dates = pd.to_datetime(llm_df["date"])
+    weights = llm_df["strength"].map(_STRENGTH_WEIGHT).fillna(0.3) if "strength" in llm_df.columns else [0.3] * len(llm_df)
+
+    for src_sym, dt, w, impacts in zip(llm_df["symbol"], dates, weights, llm_df["impacts"]):
+        if not isinstance(impacts, dict) or not impacts:
+            continue
+        src = str(src_sym or "").strip().upper()
+        wf = float(w)
+        for other_sym, level in impacts.items():
+            target = str(other_sym or "").strip().upper()
+            if not target or target == src:
+                continue
+            if not isinstance(level, (int, float)) or isinstance(level, bool) or level == 0:
+                continue
+            clamped = max(-2, min(2, int(round(level))))
+            score = clamped / 2.0
+            key = (target, dt)
+            agg = buckets.get(key)
+            if agg is None:
+                buckets[key] = [score * wf, wf, 1.0, 1.0 if clamped < 0 else 0.0]
+            else:
+                agg[0] += score * wf
+                agg[1] += wf
+                agg[2] += 1.0
+                if clamped < 0:
+                    agg[3] += 1.0
+
+    if not buckets:
+        return pd.DataFrame(columns=cols)
+    rows = [
+        {"symbol": sym, "date": dt, "spill_wsum": v[0], "spill_w": v[1], "spill_n": v[2], "spill_neg_n": v[3]}
+        for (sym, dt), v in buckets.items()
+    ]
+    return pd.DataFrame(rows).sort_values(["symbol", "date"]).reset_index(drop=True)
+
+
+def attach_peer_spillover_features(feature_df: pd.DataFrame, llm_df: pd.DataFrame) -> pd.DataFrame:
+    """Attach trailing 3D/5D calendar-window peer spillover features onto feature_df."""
+    if feature_df.empty:
+        for col in PEER_SPILLOVER_COLS:
+            feature_df[col] = pd.NA
+        return feature_df
+
+    daily_spill = aggregate_peer_spillover_features(llm_df)
+    if daily_spill.empty:
+        out = feature_df.copy()
+        out["peer_spillover_3d"] = float("nan")
+        out["peer_spillover_5d"] = float("nan")
+        out["peer_spillover_count_5d"] = 0.0
+        out["peer_spillover_neg_5d"] = 0.0
+        return out
+
+    work = feature_df[["symbol", "date"]].copy()
+    work["_orig_idx"] = work.index
+    work["_dt"] = pd.to_datetime(work["date"])
+    daily_spill = daily_spill.rename(columns={"date": "_dt"})
+    merged = work.merge(daily_spill, on=["symbol", "_dt"], how="left")
+    for col in ("spill_wsum", "spill_w", "spill_n", "spill_neg_n"):
+        merged[col] = merged[col].fillna(0.0)
+
+    parts = []
+    for _, grp in merged.groupby("symbol", sort=False):
+        g = grp.sort_values("_dt").copy()
+        g_dt = g.set_index("_dt")
+        ws3 = g_dt["spill_wsum"].rolling("3D").sum().to_numpy(dtype=float)
+        w3 = g_dt["spill_w"].rolling("3D").sum().to_numpy(dtype=float)
+        ws5 = g_dt["spill_wsum"].rolling("5D").sum().to_numpy(dtype=float)
+        w5 = g_dt["spill_w"].rolling("5D").sum().to_numpy(dtype=float)
+        g["peer_spillover_3d"] = [float(a / b) if b > 0 else float("nan") for a, b in zip(ws3, w3)]
+        g["peer_spillover_5d"] = [float(a / b) if b > 0 else float("nan") for a, b in zip(ws5, w5)]
+        g["peer_spillover_count_5d"] = g_dt["spill_n"].rolling("5D").sum().to_numpy(dtype=float)
+        g["peer_spillover_neg_5d"] = g_dt["spill_neg_n"].rolling("5D").sum().to_numpy(dtype=float)
+        parts.append(g)
+
+    rolled = pd.concat(parts, ignore_index=True).set_index("_orig_idx").reindex(feature_df.index)
+    out = feature_df.copy()
+    for col in PEER_SPILLOVER_COLS:
+        out[col] = rolled[col].to_numpy()
+    return out
 
 
 def save_features(feature_df: pd.DataFrame) -> int:
@@ -1106,10 +1274,18 @@ def save_features(feature_df: pd.DataFrame) -> int:
             "sentiment_shift_5d":      float(row["sentiment_shift_5d"])      if pd.notna(row.get("sentiment_shift_5d"))      else None,
             "high_signal_count_3d":    float(row["high_signal_count_3d"])    if pd.notna(row.get("high_signal_count_3d"))    else None,
             "has_regulatory_risk_5d":  int(row["has_regulatory_risk_5d"])    if pd.notna(row.get("has_regulatory_risk_5d"))  else None,
+            "has_leadership_risk_5d":  int(row["has_leadership_risk_5d"])    if pd.notna(row.get("has_leadership_risk_5d"))  else None,
             "earnings_beat_signal":    int(row["earnings_beat_signal"])       if pd.notna(row.get("earnings_beat_signal"))    else None,
             "earnings_miss_signal":    int(row["earnings_miss_signal"])       if pd.notna(row.get("earnings_miss_signal"))    else None,
             "disagreement_avg_5d":     float(row["disagreement_avg_5d"])     if pd.notna(row.get("disagreement_avg_5d"))     else None,
             "negative_event_count_5d": float(row["negative_event_count_5d"]) if pd.notna(row.get("negative_event_count_5d")) else None,
+            "theme_count_5d":          float(row["theme_count_5d"])          if pd.notna(row.get("theme_count_5d"))          else None,
+            "theme_macro_pressure_5d": float(row["theme_macro_pressure_5d"]) if pd.notna(row.get("theme_macro_pressure_5d")) else None,
+            "theme_ai_tech_sent_5d":   float(row["theme_ai_tech_sent_5d"])   if pd.notna(row.get("theme_ai_tech_sent_5d"))   else None,
+            "peer_spillover_3d":       float(row["peer_spillover_3d"])       if pd.notna(row.get("peer_spillover_3d"))       else None,
+            "peer_spillover_5d":       float(row["peer_spillover_5d"])       if pd.notna(row.get("peer_spillover_5d"))       else None,
+            "peer_spillover_count_5d": float(row["peer_spillover_count_5d"]) if pd.notna(row.get("peer_spillover_count_5d")) else None,
+            "peer_spillover_neg_5d":   float(row["peer_spillover_neg_5d"])   if pd.notna(row.get("peer_spillover_neg_5d"))   else None,
             "benchmark_symbol": row.get("benchmark_symbol") if pd.notna(row.get("benchmark_symbol")) else None,
             "builtAt": built_at,
         }
@@ -1469,6 +1645,8 @@ def build_daily_symbol_features() -> int:
     llm_features = aggregate_llm_sentiment_features(llm_df)
     feature_df = attach_llm_sentiment_features(feature_df, llm_features)
     print(f"Attached LLM sentiment features")
+    feature_df = attach_peer_spillover_features(feature_df, llm_df)
+    print(f"Attached peer spillover features")
 
     feature_df = attach_macro_regime_features(feature_df)
     print(f"Attached macro regime features")

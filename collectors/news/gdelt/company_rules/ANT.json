@@ -13,7 +13,8 @@
         "Claude chatbot",
         "Dario Amodei",
         "Daniela Amodei",
-        "Constitutional AI"
+        "Constitutional AI",
+        "Claude Ship"
     ],
     "special_rules": {
         "ambiguous": {
@@ -42,5 +43,17 @@
     ],
     "headline_names": [
         "Anthropic"
+    ],
+    "auto_keywords": [
+        {
+            "term": "Claude Ship",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261123",
+            "week": "2026-11-28",
+            "approved": "2026-11-28T08:55:01",
+            "id": "core:ANT:claude ship",
+            "history": "first_seen"
+        }
     ]
 }

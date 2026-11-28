@@ -31,8 +31,9 @@ SPECS = {
     "label_a": {"dir": "label_a_e2b_50k", "base": "gemma-4-e2b-it-bf16", "chat": "gemma", "max_tokens": 16, "batch": 16},
     "label_b": {"dir": "label_b_q17_50k", "base": "Qwen3-1.7B-bf16", "chat": "qwen", "max_tokens": 16, "batch": 16},
     # GD1 students (2026-11-13, N.9): taught by Gemini Decision 1 on 96,816 articles, trained on Colab G4.
-    # Relevance: blind gold 86.1% (current relevance student 80.8%). Labels: blind accuracy ~85%.
-    # Shadow only for now: student_gd1_shadow.py writes them to the student_gd1 field, nothing reads it yet.
+    # Relevance: blind gold 86.1% (previous relevance student 80.8%). Labels: blind accuracy ~85%.
+    # Default production models since 2026-11-24 (slm_company_match_v2.py, student_enrich_articles.py);
+    # outputs in student_gd1 and canonical llm_* fields are consumed by daily_symbol_features.py and news_linkage.
     "gd1_relevance": {"dir": "gd1_rel_q17", "base": "Qwen3-1.7B-bf16", "chat": "qwen", "max_tokens": 2, "batch": 32},
     "gd1_label": {"dir": "gd1_label_q17", "base": "Qwen3-1.7B-bf16", "chat": "qwen", "max_tokens": 16, "batch": 16},
     # N.6 label student (2026-11-15, Colab G9): GD1 v2 sentiment / strength plus GD1 v3 event (with leadership),
@@ -48,7 +49,10 @@ V3_THEMES = ("ai_capex", "ai_policy", "memory_cycle", "export_controls", "tariff
              "elections_policy", "geopolitics_war", "energy_oil", "antitrust", "supply_chain", "consumer_demand",
              "health_policy", "crypto")
 V3_MAX_OTHERS, V3_MAX_PEERS = 5, 4
-PEERS_PARQUET = Path(os.getenv("PEERS_PARQUET", "/Volumes/Data4T/earnings_policy/rl/peers.parquet"))
+UNIVERSE_PEERS_PARQUET = Path("/Volumes/Data4T/earnings_policy/rl/peers_universe.parquet")
+_default_peers = UNIVERSE_PEERS_PARQUET if UNIVERSE_PEERS_PARQUET.exists() else Path("/Volumes/Data4T/earnings_policy/rl/peers.parquet")
+PEERS_PARQUET = Path(os.getenv("PEERS_PARQUET", str(_default_peers)))
+UNIVERSE_NAMES_JSON = Path(__file__).with_name("universe_names.json")
 _v3: dict = {}
 
 
@@ -58,6 +62,14 @@ def _v3_tables() -> dict:
         kp = json.loads(Path(__file__).with_name("key_people.json").read_text())
         names = {s: e["aliases"] for s, e in kp.items() if not s.startswith("_")}
         _v3["names"] = names
+        display_names: dict[str, str] = {}
+        if UNIVERSE_NAMES_JSON.exists():
+            raw_uni = json.loads(UNIVERSE_NAMES_JSON.read_text())
+            display_names.update({k: str(v) for k, v in raw_uni.items() if v})
+        for s, al in names.items():
+            if al:
+                display_names[s] = al[0]
+        _v3["display_names"] = display_names
         _v3["re"] = {s: re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(a) for a in al) + r")(?![\w-])") for s, al in names.items()}
         peers: dict[str, list[str]] = {}
         if PEERS_PARQUET.exists():
@@ -80,12 +92,23 @@ def v3_others(symbol: str, title: str, content: str) -> list[str]:
     return out[:V3_MAX_OTHERS]
 
 
+from pathlib import Path
+import sys
+
+_QD_ROOT = Path(__file__).resolve().parents[2]
+if str(_QD_ROOT) not in sys.path:
+    sys.path.insert(0, str(_QD_ROOT))
+from research.injection_guard_bridge import sanitise  # noqa: E402
+
+
 def label_v3_input(symbol: str, name: str, title: str, content: str, others: list[str]) -> str:
-    """As colab_students/g9/build_v3.user: title and the first 500 characters as stored (not flattened)."""
-    u = f"{symbol} ({name})\nTitle: {title or ''}\nContent: {(content or '')[:LABEL_CONTENT_CHARS]}"
+    """As colab_students/g9/build_v3.user: title and the first 500 characters as stored (sanitised)."""
+    t_clean, _ = sanitise(title or "")
+    c_clean, _ = sanitise((content or "")[:LABEL_CONTENT_CHARS])
+    u = f"{symbol} ({name})\nTitle: {t_clean}\nContent: {c_clean}"
     if others:
-        names = _v3_tables()["names"]
-        u += "\nOthers: " + ", ".join(f"{c} ({names[c][0]})" for c in others)
+        display_names = _v3_tables()["display_names"]
+        u += "\nOthers: " + ", ".join(f"{c} ({display_names.get(c, c)})" for c in others)
     return u
 
 
@@ -117,9 +140,10 @@ def _flat(text: str | None) -> str:
 
 
 def relevance_input(symbol: str, name: str, title: str, content: str) -> str:
-    """As relevance_2026-11-10/student_io.user: the title stripped, the body flattened."""
-    return (f"Company: {name} ({symbol})\nTitle: {(title or '').strip()[:REL_TITLE_CHARS]}\n"
-            f"Body: {_flat(content)[:REL_BODY_CHARS]}")
+    """As relevance_2026-11-10/student_io.user: the title stripped, the body flattened (sanitised)."""
+    t_clean, _ = sanitise((title or "").strip()[:REL_TITLE_CHARS])
+    c_clean, _ = sanitise(_flat(content)[:REL_BODY_CHARS])
+    return f"Company: {name} ({symbol})\nTitle: {t_clean}\nBody: {c_clean}"
 
 
 def parse_relevance(text: str) -> bool | None:
@@ -128,8 +152,10 @@ def parse_relevance(text: str) -> bool | None:
 
 
 def label_input(symbol: str, name: str, title: str, content: str) -> str:
-    """As final50k_2026-11-09/build_final.py: title and content flattened, 200 / 500 characters."""
-    return f"{symbol} ({name})\nTitle: {_flat(title)[:LABEL_TITLE_CHARS]}\nContent: {_flat(content)[:LABEL_CONTENT_CHARS]}"
+    """As final50k_2026-11-09/build_final.py: title and content flattened, 200 / 500 characters (sanitised)."""
+    t_clean, _ = sanitise(_flat(title)[:LABEL_TITLE_CHARS])
+    c_clean, _ = sanitise(_flat(content)[:LABEL_CONTENT_CHARS])
+    return f"{symbol} ({name})\nTitle: {t_clean}\nContent: {c_clean}"
 
 
 _LABEL_RE = re.compile(r"([A-Za-z]+)\|(-?[0-9.]+)\|([a-z]+)")

@@ -173,8 +173,11 @@ THIS RELEASE, OUTLOOK SECTION:
 
 
 def ask(prompt):
+    from research.injection_guard_bridge import UNTRUSTED_DATA_RULE
+
     payload = {"model": MODEL, "temperature": 0.0, "max_tokens": 220, "stream": False,
-               "messages": [{"role": "user", "content": prompt},
+               "messages": [{"role": "system", "content": UNTRUSTED_DATA_RULE},
+                            {"role": "user", "content": prompt},
                             {"role": "assistant", "content": "<think>\n\n</think>\n{"}]}   # no reasoning
     for attempt in range(4):
         try:
@@ -189,6 +192,8 @@ def ask(prompt):
 
 
 def extract():
+    from research.injection_guard_bridge import wrap_untrusted
+
     rel = [r for r in map(json.loads, RELEASES.open()) if r.get("found")]
     by_sym = {}
     for r in sorted(rel, key=lambda r: (r["symbol"], r["date"])):
@@ -200,9 +205,11 @@ def extract():
     for sym, rs in by_sym.items():
         for i, r in enumerate(rs):
             if (sym, r["date"]) not in done:
-                prev = rs[i - 1]["outlook"][:1200] if i else "(not available)"
-                jobs.append((r, PROMPT.format(prev=prev or "(none found)", symbol=sym, date=r["date"], head=r["head"][:PROMPT_HEAD],
-                                              outlook=r["outlook"][:PROMPT_OUTLOOK] or "(no outlook section found)")))
+                prev_raw = rs[i - 1]["outlook"][:1200] if i else "(not available)"
+                prev_box, _ = wrap_untrusted(prev_raw or "(none found)", tag="excerpt", section="prev_outlook", symbol=sym)
+                head_box, _ = wrap_untrusted(r["head"][:PROMPT_HEAD], tag="excerpt", section="opening", symbol=sym)
+                out_box, _ = wrap_untrusted(r["outlook"][:PROMPT_OUTLOOK] or "(no outlook section found)", tag="excerpt", section="outlook", symbol=sym)
+                jobs.append((r, PROMPT.format(prev=prev_box, symbol=sym, date=r["date"], head=head_box, outlook=out_box)))
     only = {x.strip().upper() for x in os.getenv("EXTRACT_SYMBOLS", "").split(",") if x.strip()}
     if only:
         jobs = [j for j in jobs if j[0]["symbol"] in only]

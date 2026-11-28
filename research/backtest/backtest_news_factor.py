@@ -233,6 +233,15 @@ def load_feature_frame(
         "earnings_miss_signal": 1,
         "disagreement_avg_5d": 1,
         "negative_event_count_5d": 1,
+        # GD1 v3 leadership, themes & peer spillover (F06)
+        "has_leadership_risk_5d": 1,
+        "theme_count_5d": 1,
+        "theme_macro_pressure_5d": 1,
+        "theme_ai_tech_sent_5d": 1,
+        "peer_spillover_3d": 1,
+        "peer_spillover_5d": 1,
+        "peer_spillover_count_5d": 1,
+        "peer_spillover_neg_5d": 1,
         # D.8 — pre/after-market gaps
         "pm_gap": 1,
         "ah_gap": 1,

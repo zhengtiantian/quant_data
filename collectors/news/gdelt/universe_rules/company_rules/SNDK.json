@@ -4,7 +4,9 @@
  "primary_keywords": [
   "SanDisk"
  ],
- "expansion_keywords": [],
+ "expansion_keywords": [
+  "Extreme Portable"
+ ],
  "tightened": "2026-11-03",
  "weak_names_not_counted": [],
  "dropped_expansion": [
@@ -14,5 +16,17 @@
   "SanDisk Extreme",
   "SanDisk Flash"
  ],
- "special_rules": {}
+ "special_rules": {},
+ "auto_keywords": [
+  {
+   "term": "Extreme Portable",
+   "as": "keyword",
+   "kind": "product",
+   "first_seen": "20261126",
+   "week": "2026-11-28",
+   "approved": "2026-11-28T08:55:01",
+   "id": "universe:SNDK:extreme portable",
+   "history": "first_seen"
+  }
+ ]
 }

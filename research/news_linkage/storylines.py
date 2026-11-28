@@ -65,6 +65,7 @@ CENTROID_SIM = 0.82  # and the storyline as a whole at least this close
 RARE_DF = 0.015      # a title word is rare when under 1.5% of a year's titles carry it
 DUP_SIM = 0.95       # near-identical text: a repeat (joins without the rare-word rule)
 TITLE_DF = Path(os.getenv("STORYLINE_TITLE_DF", "/Volumes/Data4T/news_linkage/title_df.json"))
+INCLUDE_UNIVERSE = os.getenv("STORYLINE_INCLUDE_UNIVERSE", "0") == "1"
 
 FILLER_TITLE = re.compile(
     r"(\?\s*$|^prediction:|\bshould you\b|\bis it (too late|time)\b|\bbuy (the dip|now|right now)\b|\bto buy\b|"
@@ -157,20 +158,25 @@ def load_articles(symbols: list[str], start: datetime, end: datetime, db=None) -
     out, kept = [], {}
     for d in db["news_articles_company_matched_v2"].find({"symbol": {"$in": symbols}, "publishedAt": {"$gte": lo, "$lt": hi}},
                                                          {**proj, "llm_sentiment_final": 1, "llm_event_type_a": 1,
-                                                          "llm_signal_strength_a": 1, "llm_signal_strength_b": 1}):
+                                                          "llm_signal_strength_a": 1, "llm_signal_strength_b": 1,
+                                                          "llm_themes": 1, "student_gd1.themes": 1}):
         a = _article(d, "kept", d.get("llm_sentiment_final"), _strength(d.get("llm_signal_strength_a"), d.get("llm_signal_strength_b")),
                      d.get("llm_event_type_a"))
+        a.themes = list(d.get("llm_themes") or (d.get("student_gd1") or {}).get("themes") or [])
         kept[a.id] = a
         out.append(a)
     # news_articles has no index on the publication time: one light pass over the window, then the bodies of the
     # rows needed, by _id
     own, cross = {}, []
-    for d in db["news_articles"].find({"publishedAt": {"$gte": lo, "$lt": hi}, "origin": {"$ne": "universe_backfill"},
-                                       "symbol": {"$nin": [None, ""]}}, {"symbol": 1, "title": 1, "student_gd1": 1}):
+    na_query: dict = {"publishedAt": {"$gte": lo, "$lt": hi}, "symbol": {"$nin": [None, ""]}}
+    if not INCLUDE_UNIVERSE:
+        na_query["origin"] = {"$ne": "universe_backfill"}
+    for d in db["news_articles"].find(na_query, {"symbol": 1, "title": 1, "student_gd1": 1}):
         i, sym, g = str(d["_id"]), d.get("symbol"), d.get("student_gd1") or {}
         if sym in want:
             if i in kept:
-                kept[i].themes = list(g.get("themes") or [])
+                if g.get("themes"):
+                    kept[i].themes = list(g["themes"])
             elif g.get("relevant") or key_people.hit(sym, d.get("title")):
                 own[d["_id"]] = g      # gd1 includes the rows the key-person rule turned to relevant (rel_rule)
         for other, level in (g.get("impacts") or {}).items():
