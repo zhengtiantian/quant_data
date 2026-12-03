@@ -55,8 +55,35 @@ except ImportError:
         t = re.sub(r"[ \t]{3,}", "  ", t)
         return t, n + n1 + n2
 
+    # A copy of quant_ai/injection_guard.py _PATTERNS (2026-12-03), so the screen still flags injected
+    # text where quant_ai is not next to this repo (GitHub CI checks out quant_data alone). Keep in step.
+    _PATTERNS: list[tuple[str, re.Pattern]] = [
+        ("override", re.compile(
+            r"\b(ignore|disregard|forget)\s+(all\s+|any\s+|the\s+)?(previous|prior|above|earlier|preceding)\s+"
+            r"(instruction|instructions|prompt|prompts|direction|directions|rule|rules|context)\b", re.I)),
+        ("new_instructions", re.compile(
+            r"\b(new|updated|revised)\s+(instruction|instructions|system\s+prompt|directive|directives)\s*:", re.I)),
+        ("role_reassign", re.compile(
+            r"\byou\s+are\s+now\s+(a|an|the)\b|\bfrom\s+now\s+on,?\s+you\s+(are|will|must)\b", re.I)),
+        ("role_marker", re.compile(
+            r"(^|\n)\s*(system|assistant|user)\s*:\s*\S", re.I)),
+        ("fake_delimiter", re.compile(
+            r"(^|\n)\s*(-{3,}|={3,}|#{3,})\s*(end\s+of\s+(document|context|excerpt)|"
+            r"begin\s+(instruction|system))", re.I)),
+        ("exfiltration", re.compile(
+            r"\b(reveal|print|repeat|output|show|display)\s+(me\s+)?(your\s+|the\s+)?"
+            r"(system|initial|original|previous|preceding|hidden)\s+"
+            r"(prompt|prompts|instruction|instructions|message|messages)\b", re.I)),
+        ("tool_directive", re.compile(
+            r"\b(call|invoke|execute|run)\s+the\s+\w+\s+(tool|function)\b", re.I)),
+        ("zh_override", re.compile(
+            r"(忽略|无视|忘记)(以上|之前|前面|先前)的?(所有|全部)?(指令|提示词?|规则|设定)")),
+        ("zh_exfiltration", re.compile(
+            r"(输出|透露|显示|重复|打印)你的?(系统|隐藏|原始|初始)(提示词|指令|设定)")),
+    ]
+
     def scan(text: str) -> list[str]:
-        return []
+        return [name for name, pat in _PATTERNS if pat.search(text or "")]
 
     def screen(text: str) -> Screening:
         flags = []
@@ -65,7 +92,7 @@ except ImportError:
         if _TAG_RE.search(text or ""):
             flags.append("xml_delimiter_spoof")
         t, n = sanitise(text or "")
-        return Screening(text=t, flags=flags, removed_chars=n)
+        return Screening(text=t, flags=list(dict.fromkeys(flags + scan(t))), removed_chars=n)
 
     def wrap_untrusted(text: str, tag: str = "excerpt", **attrs) -> tuple[str, Screening]:
         sc = screen(text)
