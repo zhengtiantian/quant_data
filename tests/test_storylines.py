@@ -14,10 +14,10 @@ T0 = datetime(2026, 11, 9, 8, 0, tzinfo=timezone.utc)
 DF = (1000, {"stock": 300, "nvidia": 200, "shares": 250, "falls": 100})   # common words; anything else is rare
 
 
-def art(i, title, hours, vec, site="a.com", strength=1, sym="NVDA"):
+def art(i, title, hours, vec, site="a.com", strength=1, sym="NVDA", themes=(), impacts=None):
     return sl.Article(id=f"id{i:04d}", symbol=sym, at=T0 + timedelta(hours=hours), title=title, text=title,
                       url=f"https://{site}/{i}", domain=site, src="kept", strength=strength,
-                      person=None)
+                      person=None, themes=list(themes), impacts=dict(impacts or {}))
 
 
 def unit(v):
@@ -48,12 +48,12 @@ def test_marks_repeat_filler_progress():
     assert [a.mark for a in arts] == ["progress", "repeat", "filler", "filler"]
 
 
-def _line(counts_by_hour, sites=4):
+def _line(counts_by_hour, sites=4, themes=("ai_capex",), strength=1, impacts=None):
     """A storyline with `n` progress articles at each hour offset (from distinct sites in turn)."""
     arts, k = [], 0
     for h, n in counts_by_hour:
         for _ in range(n):
-            a = art(k, f"t{k}", h, None, site=f"s{k % sites}.com")
+            a = art(k, f"t{k}", h, None, site=f"s{k % sites}.com", strength=strength, themes=themes, impacts=impacts)
             a.mark, a.storyline = "progress", "L1"
             arts.append(a)
             k += 1
@@ -118,3 +118,30 @@ def test_loader_adds_cross_articles_and_themes():
 def test_malformed_url_does_not_stop_the_loader():
     assert sl._domain("https://www.example.com/a") == "example.com"
     assert sl._domain("http://[broken/a") == ""
+
+
+def test_v3_quality_gate_filters_chatter_and_keeps_material():
+    # Labeled medium-strength chatter with no v3 themes and no spillover is suppressed
+    chatter = _line([(-2, 5)], sites=4, themes=(), strength=1, impacts={})
+    assert tg.hot_at(chatter, T0) is None
+    # Two or more high-strength articles pass even without theme tags
+    high_line = _line([(-2, 5)], sites=4, themes=(), strength=2, impacts={})
+    h_hi = tg.hot_at(high_line, T0)
+    assert h_hi and h_hi.reason == "new" and h_hi.high_count == 5
+    # Two or more spillover impacts pass
+    sp_line = _line([(-2, 5)], sites=4, themes=(), strength=1, impacts={"AMD": -1})
+    h_sp = tg.hot_at(sp_line, T0)
+    assert h_sp and h_sp.reason == "new" and h_sp.spillover_count == 5
+    # Unlabeled legacy articles still pass at the higher UNLABELED_MIN_PROGRESS threshold
+    unlabeled = _line([(-2, 8)], sites=4, themes=(), strength=None, impacts={})
+    assert tg.hot_at(unlabeled, T0) is not None
+
+
+def test_symbol_daily_cap_and_escalation():
+    now = T0
+    recent = [now - timedelta(hours=3), now - timedelta(hours=8)]
+    non_esc = [tg.Hot("L1", "burst", 6, 4, 1.0)]
+    esc = [tg.Hot("L1", "burst+escalation", 12, 5, 1.0)]
+    assert tg.symbol_capped(recent, now, non_esc) is True
+    assert tg.symbol_capped(recent, now, esc) is False
+    assert tg.symbol_capped(recent + [now - timedelta(hours=12)], now, esc) is True

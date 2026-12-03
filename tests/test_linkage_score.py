@@ -36,9 +36,23 @@ def test_excess_return_and_direction():
 
 
 def test_track_counts_directional_calls_and_neutral_moves():
-    docs = [{"answer": {"direction": -1}, "score": {"h5": {"excess": -4.0, "right": True}}},
-            {"answer": {"direction": 2}, "score": {"h5": {"excess": -2.0, "right": False}}},
-            {"answer": {"direction": 0}, "score": {"h5": {"excess": 3.0, "right": None}}}]
-    t = score.track(docs)["h5"]
-    assert (t["calls"], t["right"], t["mean_called_excess"]) == (2, 1, 1.0)               # (+4 - 2) / 2
+    docs = [{"answer": {"direction": -1, "confidence": "high", "novelty": "new"},
+             "storylines": [{"reason": "leadership+escalation"}],
+             "score": {"h5": {"excess": -4.0, "right": True}, "others": [{"symbol": "AMD", "direction": 1, "h5": {"excess": 3.0, "right": True}}]}},
+            {"answer": {"direction": 2, "confidence": "low", "novelty": "partly_priced_in"},
+             "storylines": [{"reason": "burst"}],
+             "score": {"h5": {"excess": -2.0, "right": False}}},
+            {"answer": {"direction": 0, "confidence": "low", "novelty": "priced_in"},
+             "storylines": [{"reason": "new"}],
+             "score": {"h5": {"excess": 3.0, "right": None}}},
+            {"answer": {"direction": 1, "confidence": "low"},
+             "engine": "local_fallback",
+             "score": {"h5": {"excess": -5.0, "right": False}}}]
+    res = score.track(docs)
+    t = res["h5"]
+    assert (t["calls"], t["right"], t["mean_called_excess"]) == (2, 1, 1.0)               # local_fallback excluded from primary
     assert (t["neutral"], t["neutral_mean_abs_excess"]) == (1, 3.0)
+    assert res["by_confidence"]["high"]["h5"]["right"] == 1
+    assert res["by_reason"]["leadership"]["h5"]["mean_called_excess"] == 4.0
+    assert res["by_engine"]["local_fallback"]["h5"]["calls"] == 1
+    assert res["spillover"]["h5"] == {"calls": 1, "right": 1, "mean_called_excess": 3.0}

@@ -124,8 +124,8 @@ def update(db=None, now: datetime | None = None) -> int:
     return n
 
 
-def track(docs: list[dict]) -> dict:
-    """Per horizon: directional calls scored, how many right, and the mean excess in the called direction."""
+def _summarize_group(docs: list[dict]) -> dict:
+    """Per horizon: directional calls scored, how many right, mean called excess, and neutral drift."""
     out = {}
     for h in HORIZONS:
         k = f"h{h}"
@@ -136,6 +136,44 @@ def track(docs: list[dict]) -> dict:
         out[k] = {"calls": len(calls), "right": sum(bool(s["right"]) for _, s in calls),
                   "mean_called_excess": round(sum((1 if dr > 0 else -1) * s["excess"] for dr, s in calls) / len(calls), 2) if calls else None,
                   "neutral": len(quiet), "neutral_mean_abs_excess": round(sum(quiet) / len(quiet), 2) if quiet else None}
+    return out
+
+
+def _spillover_track(docs: list[dict]) -> dict:
+    """Per horizon: track record over peer/spillover calls in answer.other_companies."""
+    out = {}
+    for h in HORIZONS:
+        k = f"h{h}"
+        calls = [(o.get("direction") or 0, o[k]) for d in docs
+                 for o in ((d.get("score") or {}).get("others") or [])
+                 if o.get(k) and o.get("direction")]
+        out[k] = {"calls": len(calls), "right": sum(bool(s.get("right")) for _, s in calls),
+                  "mean_called_excess": round(sum((1 if dr > 0 else -1) * s["excess"] for dr, s in calls) / len(calls), 2) if calls else None}
+    return out
+
+
+def _base_reason(d: dict) -> str:
+    raw = str(((d.get("storylines") or [{}])[0]).get("reason") or "unknown")
+    return raw.partition("+")[0] or "unknown"
+
+
+def _bucket_track(docs: list[dict], key_fn) -> dict:
+    groups: dict[str, list[dict]] = {}
+    for d in docs:
+        k = str(key_fn(d) or "unknown")
+        groups.setdefault(k, []).append(d)
+    return {k: _summarize_group(items) for k, items in groups.items()}
+
+
+def track(docs: list[dict]) -> dict:
+    """Per horizon overall stats plus breakdowns by confidence, novelty, trigger reason, engine, and spillover."""
+    primary = [d for d in docs if (d.get("engine") or "claude") != "local_fallback"]
+    out = _summarize_group(primary)
+    out["by_confidence"] = _bucket_track(primary, lambda d: (d.get("answer") or {}).get("confidence") or "unknown")
+    out["by_novelty"] = _bucket_track(primary, lambda d: (d.get("answer") or {}).get("novelty") or "unknown")
+    out["by_reason"] = _bucket_track(primary, _base_reason)
+    out["by_engine"] = _bucket_track(docs, lambda d: d.get("engine") or "claude")
+    out["spillover"] = _spillover_track(primary)
     return out
 
 

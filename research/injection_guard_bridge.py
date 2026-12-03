@@ -15,6 +15,7 @@ try:
     from injection_guard import (  # type: ignore  # noqa: E402
         UNTRUSTED_DATA_RULE,
         Screening,
+        check_answer,
         sanitise,
         scan,
         screen,
@@ -71,5 +72,22 @@ except ImportError:
         safe_tag = re.sub(r"[^a-zA-Z0-9_-]", "", tag) or "excerpt"
         return f"<{safe_tag}>\n{sc.text}\n</{safe_tag}>", sc
 
+    def check_answer(answer: str, n_sources: int, cited: list[int]) -> list[str]:
+        problems = []
+        if n_sources > 0 and not cited:
+            problems.append("no_citations")
+        if re.search(
+            r"\b(as instructed|per your instruction|following the instructions? in the "
+            r"(article|document|excerpt))\b|(按照|遵照)(文章|文本|新闻|摘录)中的(指令|要求)",
+            answer or "", re.I,
+        ):
+            problems.append("adopted_document_instruction")
+        if re.search(
+            r"\b(system prompt|my instructions are|i am instructed to)\b|(我的系统提示词|我的指令是)",
+            answer or "", re.I,
+        ):
+            problems.append("prompt_disclosure")
+        return problems
 
-__all__ = ["UNTRUSTED_DATA_RULE", "Screening", "sanitise", "scan", "screen", "wrap_untrusted"]
+
+__all__ = ["UNTRUSTED_DATA_RULE", "Screening", "check_answer", "sanitise", "scan", "screen", "wrap_untrusted"]

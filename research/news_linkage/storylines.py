@@ -91,6 +91,7 @@ class Article:
     event: str | None = None
     person: str | None = None      # key-person rule hit, if any
     themes: list = field(default_factory=list)   # v3 themes the label student says yes to (student_gd1.themes)
+    impacts: dict = field(default_factory=dict)  # v3 spillover map {symbol: impact} (student_gd1.impacts)
     via: str | None = None         # cross: the company the article is filed under
     mark: str = ""                 # repeat | filler | progress
     storyline: str = ""
@@ -159,10 +160,11 @@ def load_articles(symbols: list[str], start: datetime, end: datetime, db=None) -
     for d in db["news_articles_company_matched_v2"].find({"symbol": {"$in": symbols}, "publishedAt": {"$gte": lo, "$lt": hi}},
                                                          {**proj, "llm_sentiment_final": 1, "llm_event_type_a": 1,
                                                           "llm_signal_strength_a": 1, "llm_signal_strength_b": 1,
-                                                          "llm_themes": 1, "student_gd1.themes": 1}):
+                                                          "llm_themes": 1, "student_gd1.themes": 1, "student_gd1.impacts": 1}):
         a = _article(d, "kept", d.get("llm_sentiment_final"), _strength(d.get("llm_signal_strength_a"), d.get("llm_signal_strength_b")),
                      d.get("llm_event_type_a"))
         a.themes = list(d.get("llm_themes") or (d.get("student_gd1") or {}).get("themes") or [])
+        a.impacts = {k: int(v) for k, v in ((d.get("student_gd1") or {}).get("impacts") or {}).items() if v}
         kept[a.id] = a
         out.append(a)
     # news_articles has no index on the publication time: one light pass over the window, then the bodies of the
@@ -177,6 +179,8 @@ def load_articles(symbols: list[str], start: datetime, end: datetime, db=None) -
             if i in kept:
                 if g.get("themes"):
                     kept[i].themes = list(g["themes"])
+                if g.get("impacts"):
+                    kept[i].impacts = {k: int(v) for k, v in (g.get("impacts") or {}).items() if v}
             elif g.get("relevant") or key_people.hit(sym, d.get("title")):
                 own[d["_id"]] = g      # gd1 includes the rows the key-person rule turned to relevant (rel_rule)
         for other, level in (g.get("impacts") or {}).items():
@@ -192,12 +196,14 @@ def load_articles(symbols: list[str], start: datetime, end: datetime, db=None) -
         if d:
             a = _article(d, "gd1" if g.get("relevant") else "person", g.get("sentiment"), _strength(g.get("signal_strength")), g.get("event_type"))
             a.themes = list(g.get("themes") or [])
+            a.impacts = {k: int(v) for k, v in (g.get("impacts") or {}).items() if v}
             out.append(a)
     for oid, other, level, g in cross:
         d = docs.get(oid)
         if d:
             a = _article({**d, "symbol": other}, "cross", level / 2, _strength(g.get("signal_strength")), g.get("event_type"))
             a.via, a.themes = d.get("symbol"), list(g.get("themes") or [])
+            a.impacts = {k: int(v) for k, v in (g.get("impacts") or {}).items() if v}
             out.append(a)
     return [a for a in out if a.at and start <= a.at < end]
 

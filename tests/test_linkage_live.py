@@ -31,3 +31,16 @@ def test_same_id_or_most_of_the_articles_is_the_same_storyline():
 def test_repeats_are_not_members():
     l = line("L", ["a", "b", "c"], repeats={"b"})
     assert live._members(l) == ["a", "c"]
+
+
+def test_recent_failed_cooldown_and_line_doc():
+    from conftest import FakeCollection
+    import triggers as tg
+    coll = FakeCollection([{"_id": "NVDA:1", "symbol": "NVDA", "status": "failed", "at": T0 - timedelta(minutes=30)}])
+    assert live.recent_failed(coll, "NVDA", T0) is True
+    assert live.recent_failed(coll, "MSFT", T0) is False
+    l = line("L1", ["a", "b"])
+    l.head = "Nvidia test"
+    hot = tg.Hot("L1", "burst", 5, 3, 1.0, themes=["ai_capex"], spillover_count=2, high_count=3)
+    ld = live._line_doc(l, hot)
+    assert ld["themes"] == ["ai_capex"] and ld["spillover_count"] == 2 and ld["high_count"] == 3

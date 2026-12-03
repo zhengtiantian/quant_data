@@ -44,6 +44,7 @@ RUN_BUDGET = timedelta(minutes=20)    # no new judgment starts after this; the D
 TITLE_DF_MAX_AGE = timedelta(days=30)
 MEMBERS_KEPT = 500
 SAME_LINE = 0.5             # share of a past firing's articles a storyline must hold to be that storyline
+FAILED_COOLDOWN = timedelta(hours=1)
 
 
 def followed() -> list[str]:
@@ -82,8 +83,15 @@ def _others(lines: list[sl.Storyline], hot_ids: set[str], t: datetime) -> list[s
 
 def _line_doc(line: sl.Storyline, h: tg.Hot) -> dict:
     return {"id": line.id, "reason": h.reason, "n24": h.n24, "sites24": h.sites24, "base": h.base, "head": line.head,
+            "themes": list(h.themes), "spillover_count": h.spillover_count, "high_count": h.high_count,
             "first_at": line.first_at, "last_at": line.last_at, "progress": line.count("progress"),
             "n_articles": len(line.articles), "members": _members(line)}
+
+
+def recent_failed(coll, sym: str, now: datetime) -> bool:
+    """Avoid immediate retry loops when the judge failed cleanly within FAILED_COOLDOWN."""
+    cur = coll.find({"symbol": sym, "status": "failed", "at": {"$lt": now, "$gte": now - FAILED_COOLDOWN}}, {"_id": 1})
+    return next(iter(cur), None) is not None
 
 
 def run(now: datetime, dry: bool = False) -> int:
@@ -107,13 +115,20 @@ def run(now: datetime, dry: bool = False) -> int:
 
     fired = []
     for sym, ls in by_symbol.items():
+        if recent_failed(coll, sym, now):
+            print(f"  {sym} skipped (failed within cooldown)", flush=True)
+            continue
         history = list(coll.find({"symbol": sym, "status": {"$in": ["ok", "invalid"]}, "at": {"$lt": now, "$gte": now - timedelta(days=LOOKBACK_DAYS)}},
                                  {"at": 1, "storylines.id": 1, "storylines.n24": 1, "storylines.members": 1}).sort("at", -1))
         if history and now - history[0]["at"] < tg.SYMBOL_GAP:
             continue
         hot = tg.fire(ls, now, lambda l: prev_firing(l, history))
-        if hot:
-            fired.append((sym, ls, hot))
+        if not hot:
+            continue
+        if tg.symbol_capped([d["at"] for d in history], now, hot):
+            print(f"  {sym} skipped (24h cap reached)", flush=True)
+            continue
+        fired.append((sym, ls, hot))
     fired.sort(key=lambda x: -max(h.n24 for h in x[2]))
 
     failures = 0
@@ -140,7 +155,7 @@ def run(now: datetime, dry: bool = False) -> int:
                 r.pop(key, None)
             doc.update(r, status="ok" if r["valid"] else "invalid")
             a = r["answer"] or {}
-            print(f"  {sym} {doc['status']} dir={a.get('direction')} conf={a.get('confidence')} {r['duration_ms']}ms: {desc}", flush=True)
+            print(f"  {sym} {doc['status']} engine={r.get('engine', 'claude')} dir={a.get('direction')} conf={a.get('confidence')} {r['duration_ms']}ms: {desc}", flush=True)
         except Exception as e:  # noqa: BLE001 - one symbol's failure must not stop the others
             failures += 1
             doc.update(status="failed", error=f"{type(e).__name__}: {e}"[:500], judged_at=datetime.now(timezone.utc).isoformat())
