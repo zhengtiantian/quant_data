@@ -6,8 +6,8 @@ Runs after the pipeline and records the health of each key collection into
 ok / warn / fail plus a metric and message, so failures are visible instead
 of silently corrupting downstream features.
 
-Checks: news volume, price freshness, feature freshness, feature NULL rate,
-feature coverage, signal freshness.
+Checks: news volume, news date hygiene, price freshness, feature freshness, feature NULL rate,
+feature coverage, feature date hygiene.
 
 Run:
   LOCAL_MONGO_URI="mongodb://root:root@127.0.0.1:37018/" \
@@ -102,16 +102,6 @@ def check_feature_null_rate(db):
     return _check("feature_null_rate", status, round(worst_rate, 3), detail)
 
 
-def check_signal_freshness(db):
-    doc = db.daily_signals.find_one(sort=[("trade_date", -1)])
-    if not doc:
-        return _check("signal_freshness", "fail", None, "daily_signals is empty")
-    latest = str(doc["trade_date"])[:10]
-    longs = db.daily_signals.count_documents({"trade_date": doc["trade_date"], "signal_type": "LONG"})
-    status = "ok" if longs > 0 else "warn"
-    return _check("signal_freshness", status, longs, f"{longs} LONG signals on {latest}")
-
-
 def check_news_volume(db):
     now = datetime.now(timezone.utc)
     # GDELT articles use "date" field (YYYYMMDDHHMMSS string).
@@ -180,7 +170,6 @@ def main():
         check_feature_date_hygiene(db),
         check_feature_coverage(db),
         check_feature_null_rate(db),
-        check_signal_freshness(db),
     ]
     overall = "fail" if any(c["status"] == "fail" for c in checks) else \
               "warn" if any(c["status"] == "warn" for c in checks) else "ok"

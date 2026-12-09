@@ -1,4 +1,4 @@
-"""Unit tests for F07 drop-cause attribution (daily_advice.py)."""
+"""Unit tests for F07 drop-cause attribution (drop_causes.py)."""
 from __future__ import annotations
 
 import json
@@ -13,7 +13,7 @@ MODELS_DIR = Path(__file__).resolve().parents[1] / "research" / "models"
 if str(MODELS_DIR) not in sys.path:
     sys.path.insert(0, str(MODELS_DIR))
 
-import daily_advice  # noqa: E402
+import drop_causes as daily_advice  # noqa: E402
 
 
 class _FakeColl:

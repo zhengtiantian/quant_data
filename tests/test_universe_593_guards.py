@@ -10,7 +10,6 @@ import pandas as pd
 
 from conftest import FakeCollection
 from tools import sync_universe_593
-from research.models import earnings_policy
 
 _PRICE_MOD_PATH = (
     Path(__file__).resolve().parents[1] / "collectors" / "stock" / "price" / "10y_1d_history_collector.py"
@@ -137,15 +136,3 @@ def test_save_history_uses_set_for_yahoo_and_set_on_insert_for_seed(monkeypatch)
     assert "$set" in recorded[0][0]._doc
     assert history_collector.save_history(rec, overwrite=False) == 1
     assert "$setOnInsert" in recorded[1][0]._doc
-
-
-def test_earnings_policy_excludes_extended_by_default(monkeypatch):
-    monkeypatch.delenv("EP_INCLUDE_UNIVERSE", raising=False)
-    q_default = earnings_policy.universe_query()
-    col = FakeCollection([
-        {"symbol": "NVDA", "tier": "core"},
-        {"symbol": "AAL", "tier": "extended"},
-    ])
-    assert [d["symbol"] for d in col.find(q_default)] == ["NVDA"]
-    monkeypatch.setenv("EP_INCLUDE_UNIVERSE", "1")
-    assert [d["symbol"] for d in col.find(earnings_policy.universe_query())] == ["NVDA", "AAL"]

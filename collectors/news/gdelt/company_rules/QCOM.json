@@ -18,7 +18,8 @@
         "Cristiano Amon",
         "Snapdragon",
         "5G modem",
-        "Inventory cycle"
+        "Inventory cycle",
+        "Elite Extreme"
     ],
     "special_rules": {
         "ambiguous": {
@@ -45,5 +46,17 @@
         "Semiconductor",
         "Chipmaker",
         "Wireless chip"
+    ],
+    "auto_keywords": [
+        {
+            "term": "Elite Extreme",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261129",
+            "week": "2026-12-05",
+            "approved": "2026-12-05T08:55:01",
+            "id": "core:QCOM:elite extreme",
+            "history": "first_seen"
+        }
     ]
 }

@@ -31,7 +31,8 @@
         "GitHub",
         "DirectX",
         "M365",
-        "MAI Code 2"
+        "MAI Code 2",
+        "Surface Laptop"
     ],
     "special_rules": {
         "ambiguous": {
@@ -82,6 +83,16 @@
             "week": "2026-11-21",
             "approved": "2026-11-21T08:55:01",
             "id": "core:MSFT:mai code 2",
+            "history": "first_seen"
+        },
+        {
+            "term": "Surface Laptop",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261129",
+            "week": "2026-12-05",
+            "approved": "2026-12-05T08:55:01",
+            "id": "core:MSFT:surface laptop",
             "history": "first_seen"
         }
     ]

@@ -36,7 +36,8 @@
         "Echo Show 16",
         "Echo Studio",
         "Paperwhite",
-        "Prime India"
+        "Prime India",
+        "Trainium"
     ],
     "special_rules": {
         "ambiguous": {
@@ -94,6 +95,16 @@
             "week": "2026-11-21",
             "approved": "2026-11-21T08:55:01",
             "id": "core:AMZN:prime india",
+            "history": "first_seen"
+        },
+        {
+            "term": "Trainium",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261201",
+            "week": "2026-12-05",
+            "approved": "2026-12-05T08:55:01",
+            "id": "core:AMZN:trainium",
             "history": "first_seen"
         }
     ]

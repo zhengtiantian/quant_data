@@ -4,7 +4,9 @@
  "primary_keywords": [
   "CRH"
  ],
- "expansion_keywords": [],
+ "expansion_keywords": [
+  "Karreman"
+ ],
  "tightened": "2026-11-03",
  "weak_names_not_counted": [],
  "dropped_expansion": [
@@ -19,5 +21,17 @@
   "CRH Construction",
   "CRH Building"
  ],
- "special_rules": {}
+ "special_rules": {},
+ "auto_keywords": [
+  {
+   "term": "Karreman",
+   "as": "keyword",
+   "kind": "subsidiary",
+   "first_seen": "20261130",
+   "week": "2026-12-05",
+   "approved": "2026-12-05T08:55:01",
+   "id": "universe:CRH:karreman",
+   "history": "first_seen"
+  }
+ ]
 }

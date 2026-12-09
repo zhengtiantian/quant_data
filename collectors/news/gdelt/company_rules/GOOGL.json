@@ -50,7 +50,8 @@
         "Chromecast",
         "Gemini 4 Carbon",
         "Pixel Watch",
-        "TPU 8tx"
+        "TPU 8tx",
+        "CellGemma"
     ],
     "special_rules": {
         "renamed": {
@@ -102,6 +103,16 @@
         "Google"
     ],
     "auto_keywords": [
+        {
+            "term": "CellGemma",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261201",
+            "week": "2026-12-05",
+            "approved": "2026-12-05T08:55:01",
+            "id": "core:GOOGL:cellgemma",
+            "history": "first_seen"
+        },
         {
             "term": "Gemini 4 Carbon",
             "as": "keyword",

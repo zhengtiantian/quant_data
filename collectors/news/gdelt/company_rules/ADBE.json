@@ -26,7 +26,8 @@
         "Figma acquisition",
         "Magento",
         "Marketo",
-        "Frame.io"
+        "Frame.io",
+        "Anil Chakravarthy"
     ],
     "special_rules": {
         "ambiguous": {
@@ -44,5 +45,17 @@
         "Adobe",
         "Photoshop"
     ],
-    "company_name": "Adobe"
+    "company_name": "Adobe",
+    "auto_keywords": [
+        {
+            "term": "Anil Chakravarthy",
+            "as": "keyword",
+            "kind": "executive",
+            "first_seen": "20261201",
+            "week": "2026-12-05",
+            "approved": "2026-12-05T08:55:01",
+            "id": "core:ADBE:anil chakravarthy",
+            "history": "first_seen"
+        }
+    ]
 }

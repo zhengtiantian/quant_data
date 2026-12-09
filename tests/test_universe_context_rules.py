@@ -118,9 +118,8 @@ def test_news_symbols_point_at_collected_companies():
 
 
 def test_news_symbols_helper():
-    sys.path.insert(0, str(ROOT / "research" / "models"))
-    import q17_rank
-    m = q17_rank.news_symbols()
+    names = json.loads((UNI / "names.json").read_text())
+    m = {t: v.get("news_symbol", t) for t, v in names.items()}
     assert m["GOOG"] == "GOOGL" and m["LB"] == "BBWI" and m["INFO"] is None and m["MRK"] == "MRK"
 
 

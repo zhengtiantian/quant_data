@@ -4,7 +4,9 @@
  "primary_keywords": [
   "Hershey"
  ],
- "expansion_keywords": [],
+ "expansion_keywords": [
+  "Built Brands"
+ ],
  "tightened": "2026-11-05",
  "weak_names_not_counted": [],
  "dropped_expansion": [
@@ -44,5 +46,17 @@
     "Things to Do in Hershey"
    ]
   }
- }
+ },
+ "auto_keywords": [
+  {
+   "term": "Built Brands",
+   "as": "keyword",
+   "kind": "brand",
+   "first_seen": "20261203",
+   "week": "2026-12-05",
+   "approved": "2026-12-05T08:55:01",
+   "id": "universe:HSY:built brands",
+   "history": "first_seen"
+  }
+ ]
 }

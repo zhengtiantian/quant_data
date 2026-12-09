@@ -25,7 +25,8 @@
     "Spotify acquisition",
     "Spotify quarter",
     "Spotify results",
-    "Billion-Stream Club"
+    "Billion-Stream Club",
+    "Audio Twin"
   ],
   "special_rules": {
     "ambiguous": {
@@ -63,6 +64,16 @@
     }
   },
   "auto_keywords": [
+    {
+      "term": "Audio Twin",
+      "as": "keyword",
+      "kind": "product",
+      "first_seen": "20261202",
+      "week": "2026-12-05",
+      "approved": "2026-12-05T08:55:01",
+      "id": "core:SPOT:audio twin",
+      "history": "first_seen"
+    },
     {
       "term": "Billion-Stream Club",
       "as": "keyword",

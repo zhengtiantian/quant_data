@@ -20,7 +20,8 @@
         "SaaS retention",
         "Serverless monitoring",
         "David Obstler",
-        "Observability"
+        "Observability",
+        "Bits AI"
     ],
     "special_rules": {
         "ambiguous": {
@@ -37,5 +38,17 @@
         "Observability",
         "Platform",
         "SaaS"
+    ],
+    "auto_keywords": [
+        {
+            "term": "Bits AI",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261130",
+            "week": "2026-12-05",
+            "approved": "2026-12-05T08:55:01",
+            "id": "core:DDOG:bits ai",
+            "history": "first_seen"
+        }
     ]
 }
