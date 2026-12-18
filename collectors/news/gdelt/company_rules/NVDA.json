@@ -78,7 +78,8 @@
         "Nemotron",
         "RTX 5080",
         "Jay Puri",
-        "B300"
+        "B300",
+        "Reflex 2"
     ],
     "special_rules": {
         "ambiguous": {
@@ -143,6 +144,16 @@
             "week": "2026-11-04",
             "approved": "2026-11-19T17:55:01",
             "id": "core:NVDA:rtx 5080",
+            "history": "first_seen"
+        },
+        {
+            "term": "Reflex 2",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261210",
+            "week": "2026-12-12",
+            "approved": "2026-12-12T08:55:01",
+            "id": "core:NVDA:reflex 2",
             "history": "first_seen"
         }
     ]

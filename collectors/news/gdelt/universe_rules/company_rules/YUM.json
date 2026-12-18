@@ -9,7 +9,8 @@
   "Pizza Hut"
  ],
  "expansion_keywords": [
-  "Butter Chicken Chalupa"
+  "Butter Chicken Chalupa",
+  "Nacho Fries"
  ],
  "tightened": "2026-11-03",
  "weak_names_not_counted": [],
@@ -23,6 +24,16 @@
    "week": "2026-12-05",
    "approved": "2026-12-05T08:55:01",
    "id": "universe:YUM:butter chicken chalupa",
+   "history": "first_seen"
+  },
+  {
+   "term": "Nacho Fries",
+   "as": "keyword",
+   "kind": "product",
+   "first_seen": "20261209",
+   "week": "2026-12-12",
+   "approved": "2026-12-12T08:55:01",
+   "id": "universe:YUM:nacho fries",
    "history": "first_seen"
   }
  ]

@@ -5,7 +5,9 @@
   "SLB",
   "Schlumberger"
  ],
- "expansion_keywords": [],
+ "expansion_keywords": [
+  "Electric Reservoir Control"
+ ],
  "tightened": "2026-11-05",
  "weak_names_not_counted": [],
  "dropped_expansion": [
@@ -36,5 +38,17 @@
     "\\bBollywood\\b"
    ]
   }
- }
+ },
+ "auto_keywords": [
+  {
+   "term": "Electric Reservoir Control",
+   "as": "keyword",
+   "kind": "product",
+   "first_seen": "20261209",
+   "week": "2026-12-12",
+   "approved": "2026-12-12T08:55:01",
+   "id": "universe:SLB:electric reservoir control",
+   "history": "first_seen"
+  }
+ ]
 }

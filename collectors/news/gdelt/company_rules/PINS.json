@@ -24,7 +24,8 @@
     "Pinterest advertising",
     "Pinterest MAU",
     "Pinterest users",
-    "Pinterest acquisition"
+    "Pinterest acquisition",
+    "Pixiedusted"
   ],
   "special_rules": {
     "ambiguous": {
@@ -64,5 +65,17 @@
         "NYSE:PINS"
       ]
     }
-  }
+  },
+  "auto_keywords": [
+    {
+      "term": "Pixiedusted",
+      "as": "keyword",
+      "kind": "brand",
+      "first_seen": "20261208",
+      "week": "2026-12-12",
+      "approved": "2026-12-12T08:55:01",
+      "id": "core:PINS:pixiedusted",
+      "history": "first_seen"
+    }
+  ]
 }

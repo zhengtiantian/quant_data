@@ -4,7 +4,9 @@
  "primary_keywords": [
   "lululemon"
  ],
- "expansion_keywords": [],
+ "expansion_keywords": [
+  "Heidi O'Neill"
+ ],
  "tightened": "2026-11-03",
  "weak_names_not_counted": [],
  "dropped_expansion": [
@@ -17,5 +19,17 @@
   "Mirror app",
   "athletica"
  ],
- "special_rules": {}
+ "special_rules": {},
+ "auto_keywords": [
+  {
+   "term": "Heidi O'Neill",
+   "as": "keyword",
+   "kind": "executive",
+   "first_seen": "20261209",
+   "week": "2026-12-12",
+   "approved": "2026-12-12T08:55:01",
+   "id": "universe:LULU:heidi o'neill",
+   "history": "first_seen"
+  }
+ ]
 }

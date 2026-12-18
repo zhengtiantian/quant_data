@@ -47,7 +47,8 @@
         "Atom processor",
         "Brian Krzanich",
         "Optane",
-        "Lip-Bu Tan"
+        "Lip-Bu Tan",
+        "Z990"
     ],
     "special_rules": {
         "ambiguous": {
@@ -76,6 +77,16 @@
             "week": "2026-11-21",
             "approved": "2026-11-21T08:55:01",
             "id": "core:INTC:lip-bu tan",
+            "history": "first_seen"
+        },
+        {
+            "term": "Z990",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261208",
+            "week": "2026-12-12",
+            "approved": "2026-12-12T08:55:01",
+            "id": "core:INTC:z990",
             "history": "first_seen"
         }
     ]

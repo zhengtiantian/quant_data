@@ -51,7 +51,8 @@
         "Gemini 4 Carbon",
         "Pixel Watch",
         "TPU 8tx",
-        "CellGemma"
+        "CellGemma",
+        "Dynamic Thumbnails"
     ],
     "special_rules": {
         "renamed": {
@@ -111,6 +112,16 @@
             "week": "2026-12-05",
             "approved": "2026-12-05T08:55:01",
             "id": "core:GOOGL:cellgemma",
+            "history": "first_seen"
+        },
+        {
+            "term": "Dynamic Thumbnails",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261210",
+            "week": "2026-12-12",
+            "approved": "2026-12-12T08:55:01",
+            "id": "core:GOOGL:dynamic thumbnails",
             "history": "first_seen"
         },
         {

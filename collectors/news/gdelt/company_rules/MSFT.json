@@ -32,7 +32,8 @@
         "DirectX",
         "M365",
         "MAI Code 2",
-        "Surface Laptop"
+        "Surface Laptop",
+        "Mustafa Suleyman"
     ],
     "special_rules": {
         "ambiguous": {
@@ -83,6 +84,16 @@
             "week": "2026-11-21",
             "approved": "2026-11-21T08:55:01",
             "id": "core:MSFT:mai code 2",
+            "history": "first_seen"
+        },
+        {
+            "term": "Mustafa Suleyman",
+            "as": "keyword",
+            "kind": "executive",
+            "first_seen": "20261208",
+            "week": "2026-12-12",
+            "approved": "2026-12-12T08:55:01",
+            "id": "core:MSFT:mustafa suleyman",
             "history": "first_seen"
         },
         {

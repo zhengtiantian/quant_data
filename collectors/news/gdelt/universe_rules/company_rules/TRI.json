@@ -4,7 +4,9 @@
  "primary_keywords": [
   "Thomson Reuters"
  ],
- "expansion_keywords": [],
+ "expansion_keywords": [
+  "Qive"
+ ],
  "tightened": "2026-11-05",
  "weak_names_not_counted": [],
  "dropped_expansion": [
@@ -32,5 +34,17 @@
     "kfgo.com"
    ]
   }
- }
+ },
+ "auto_keywords": [
+  {
+   "term": "Qive",
+   "as": "keyword",
+   "kind": "subsidiary",
+   "first_seen": "20261207",
+   "week": "2026-12-12",
+   "approved": "2026-12-12T08:55:01",
+   "id": "universe:TRI:qive",
+   "history": "first_seen"
+  }
+ ]
 }

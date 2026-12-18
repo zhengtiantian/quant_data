@@ -37,7 +37,8 @@
         "Echo Studio",
         "Paperwhite",
         "Prime India",
-        "Trainium"
+        "Trainium",
+        "Skill Yard"
     ],
     "special_rules": {
         "ambiguous": {
@@ -95,6 +96,16 @@
             "week": "2026-11-21",
             "approved": "2026-11-21T08:55:01",
             "id": "core:AMZN:prime india",
+            "history": "first_seen"
+        },
+        {
+            "term": "Skill Yard",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261207",
+            "week": "2026-12-12",
+            "approved": "2026-12-12T08:55:01",
+            "id": "core:AMZN:skill yard",
             "history": "first_seen"
         },
         {
