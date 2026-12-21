@@ -25,7 +25,6 @@
     "Nike quarter",
     "Nike results",
     "Nike acquisition",
-    "Vaporfly",
     "Air Force 1"
   ],
   "special_rules": {
@@ -72,16 +71,6 @@
       "week": "2026-12-05",
       "approved": "2026-12-05T08:55:01",
       "id": "core:NKE:air force 1",
-      "history": "first_seen"
-    },
-    {
-      "term": "Vaporfly",
-      "as": "keyword",
-      "kind": "product",
-      "first_seen": "20261116",
-      "week": "2026-11-21",
-      "approved": "2026-11-21T08:55:01",
-      "id": "core:NKE:vaporfly",
       "history": "first_seen"
     }
   ]

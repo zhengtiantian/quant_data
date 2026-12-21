@@ -27,7 +27,8 @@
     "Pfizer CEO",
     "Pfizer layoff",
     "Pfizer acquisition",
-    "NYSE:PFE"
+    "NYSE:PFE",
+    "Talzenna"
   ],
   "special_rules": {
     "ambiguous": {
@@ -74,5 +75,17 @@
         "Albert Bourla"
       ]
     }
-  }
+  },
+  "auto_keywords": [
+    {
+      "term": "Talzenna",
+      "as": "keyword",
+      "kind": "product",
+      "first_seen": "20261216",
+      "week": "2026-12-19",
+      "approved": "2026-12-19T08:55:01",
+      "id": "core:PFE:talzenna",
+      "history": "first_seen"
+    }
+  ]
 }
