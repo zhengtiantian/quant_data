@@ -54,7 +54,8 @@
         "iPhone",
         "Dynamic Island",
         "MagSafe",
-        "Studio Display"
+        "Studio Display",
+        "Duo Care Guide"
     ],
     "special_rules": {
         "ambiguous": {
@@ -70,5 +71,17 @@
                 "MacBook"
             ]
         }
-    }
+    },
+    "auto_keywords": [
+        {
+            "term": "Duo Care Guide",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261222",
+            "week": "2026-12-26",
+            "approved": "2026-12-26T08:55:01",
+            "id": "core:AAPL:duo care guide",
+            "history": "first_seen"
+        }
+    ]
 }

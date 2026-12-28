@@ -4,7 +4,9 @@
  "primary_keywords": [
   "Rocket Lab"
  ],
- "expansion_keywords": [],
+ "expansion_keywords": [
+  "LOXSAT"
+ ],
  "tightened": "2026-11-03",
  "weak_names_not_counted": [],
  "dropped_expansion": [
@@ -16,5 +18,17 @@
   "Electron launch",
   "Rocket Lab USA"
  ],
- "special_rules": {}
+ "special_rules": {},
+ "auto_keywords": [
+  {
+   "term": "LOXSAT",
+   "as": "keyword",
+   "kind": "product",
+   "first_seen": "20261222",
+   "week": "2026-12-26",
+   "approved": "2026-12-26T08:55:01",
+   "id": "universe:RKLB:loxsat",
+   "history": "first_seen"
+  }
+ ]
 }

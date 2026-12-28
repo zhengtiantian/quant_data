@@ -28,8 +28,7 @@
         "Cybertruck",
         "Supercharger",
         "Model Y",
-        "Cybercab",
-        "Reality View"
+        "Cybercab"
     ],
     "special_rules": {
         "ambiguous": {
@@ -70,16 +69,6 @@
             "week": "2026-11-14",
             "approved": "2026-11-19T17:55:01",
             "id": "core:TSLA:cybercab",
-            "history": "first_seen"
-        },
-        {
-            "term": "Reality View",
-            "as": "keyword",
-            "kind": "product",
-            "first_seen": "20261122",
-            "week": "2026-11-28",
-            "approved": "2026-11-28T08:55:01",
-            "id": "core:TSLA:reality view",
             "history": "first_seen"
         }
     ]

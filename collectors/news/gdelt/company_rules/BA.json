@@ -29,8 +29,7 @@
     "Boeing acquisition",
     "Boeing dividend",
     "Boeing delivery",
-    "Boeing strike",
-    "Dreamliners"
+    "Boeing strike"
   ],
   "special_rules": {
     "ambiguous": {
@@ -80,17 +79,5 @@
         "NYSE:BA"
       ]
     }
-  },
-  "auto_keywords": [
-    {
-      "term": "Dreamliners",
-      "as": "keyword",
-      "kind": "product",
-      "first_seen": "20261125",
-      "week": "2026-11-28",
-      "approved": "2026-11-28T08:55:01",
-      "id": "core:BA:dreamliners",
-      "history": "first_seen"
-    }
-  ]
+  }
 }

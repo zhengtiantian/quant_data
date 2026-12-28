@@ -58,7 +58,8 @@
         "Zen 1",
         "RDNA",
         "Radeon",
-        "Ryzen 7000"
+        "Ryzen 7000",
+        "RX 9000"
     ],
     "special_rules": {
         "ambiguous": {
@@ -91,5 +92,17 @@
     "headline_names": [
         "AMD",
         "Advanced Micro Devices"
+    ],
+    "auto_keywords": [
+        {
+            "term": "RX 9000",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261220",
+            "week": "2026-12-26",
+            "approved": "2026-12-26T08:55:01",
+            "id": "core:AMD:rx 9000",
+            "history": "first_seen"
+        }
     ]
 }

@@ -4,9 +4,7 @@
  "primary_keywords": [
   "Smucker"
  ],
- "expansion_keywords": [
-  "Uncrustables"
- ],
+ "expansion_keywords": [],
  "tightened": "2026-11-03",
  "weak_names_not_counted": [],
  "dropped_expansion": [
@@ -21,17 +19,5 @@
   "Sara Lee",
   "Bertolli"
  ],
- "special_rules": {},
- "auto_keywords": [
-  {
-   "term": "Uncrustables",
-   "as": "keyword",
-   "kind": "brand",
-   "first_seen": "20261124",
-   "week": "2026-11-28",
-   "approved": "2026-11-28T08:55:01",
-   "id": "universe:SJM:uncrustables",
-   "history": "first_seen"
-  }
- ]
+ "special_rules": {}
 }

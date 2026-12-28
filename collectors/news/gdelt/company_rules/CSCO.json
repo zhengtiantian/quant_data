@@ -18,8 +18,7 @@
         "SD-WAN",
         "CCIE",
         "Silicon One",
-        "Data center switching",
-        "Shirudo"
+        "Data center switching"
     ],
     "special_rules": {
         "ambiguous": {
@@ -40,17 +39,5 @@
     "company_name": "Cisco Systems",
     "headline_names": [
         "Cisco"
-    ],
-    "auto_keywords": [
-        {
-            "term": "Shirudo",
-            "as": "keyword",
-            "kind": "product",
-            "first_seen": "20261123",
-            "week": "2026-11-28",
-            "approved": "2026-11-28T08:55:01",
-            "id": "core:CSCO:shirudo",
-            "history": "first_seen"
-        }
     ]
 }

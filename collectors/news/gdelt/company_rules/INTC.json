@@ -47,7 +47,9 @@
         "Atom processor",
         "Brian Krzanich",
         "Optane",
-        "Z990"
+        "Z990",
+        "Balajee Sowrirajan",
+        "Crescent Island"
     ],
     "special_rules": {
         "ambiguous": {
@@ -68,6 +70,26 @@
         }
     },
     "auto_keywords": [
+        {
+            "term": "Balajee Sowrirajan",
+            "as": "keyword",
+            "kind": "executive",
+            "first_seen": "20261221",
+            "week": "2026-12-26",
+            "approved": "2026-12-26T08:55:01",
+            "id": "core:INTC:balajee sowrirajan",
+            "history": "first_seen"
+        },
+        {
+            "term": "Crescent Island",
+            "as": "keyword",
+            "kind": "product",
+            "first_seen": "20261222",
+            "week": "2026-12-26",
+            "approved": "2026-12-26T08:55:01",
+            "id": "core:INTC:crescent island",
+            "history": "first_seen"
+        },
         {
             "term": "Z990",
             "as": "keyword",
