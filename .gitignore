@@ -71,5 +71,3 @@ catboost_info/
 # job_agent is a separate project; it only borrows the host Airflow. Its DAG file is a symlink
 # to ~/Library/Application Support/job_agent/job_agent_dags.py (source in its own Drive folder).
 airflow/dags/job_agent_daily.py
-# stock_watch (amazon.de availability) is a separate project too; same arrangement.
-airflow/dags/stock_watch.py
